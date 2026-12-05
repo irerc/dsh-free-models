@@ -4231,8 +4231,8 @@
         { name: 'MIUIX (compose-miuix-ui)', license: 'Apache-2.0', url: 'https://github.com/compose-miuix-ui/miuix' },
         { name: 'dsh-opencode-bridge', license: 'MIT', url: 'https://github.com/Vikrant-Aleph/dsh-opencode-bridge' },
         { name: 'dsh-connect-workbuddy', license: 'MIT', url: 'https://github.com/dingminhua/dsh-connect-workbuddy' },
-        { name: '@yeeeck/dsh-connect-qoder', license: 'MIT · npm', url: 'https://www.npmjs.com/package/@yeeeck/dsh-connect-qoder' },
-        { name: 'dsh-cursor-subscription', license: 'MIT · npm', url: 'https://www.npmjs.com/package/dsh-cursor-subscription' },
+        { name: '@yeeeck/dsh-connect-qoder', license: 'MIT · npm', url: 'https://github.com/YeEeck/dsh-connect-qoder' },
+        { name: 'dsh-cursor-subscription', license: 'MIT', url: 'https://github.com/orrinzeng/dsh-cursor-subscription' },
         { name: 'dsh-llm-kilo-gateway', license: 'MIT', url: 'https://github.com/aqiu817/dsh-llm-kilo-gateway' },
       ]
       const aboutGroup = h(
