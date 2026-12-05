@@ -171,7 +171,9 @@
     qoderLogin: '浏览器登录',
     qoderLoggingIn: '等待授权…',
     qoderCheckin: '今日签到',
-    qoderCheckinDone: '已签到',
+    qoderCheckinDone: '今日已签到',
+    qoderCheckinNoActivity: '今天这个区域没有签到活动。',
+    qoderCheckinSignIn: '这个区域还没登录，先在下面点一次登录再签到。',
     qoderPoll: '已完成授权，点此刷新状态',
     qoderRegionCn: '国内版',
     qoderRegionGlobal: '国际版',
@@ -352,7 +354,9 @@
     qoderLogin: 'Sign in with a browser',
     qoderLoggingIn: 'waiting for approval…',
     qoderCheckin: 'Daily check-in',
-    qoderCheckinDone: 'already checked in',
+    qoderCheckinDone: 'Already checked in today',
+    qoderCheckinNoActivity: 'This region has no check-in activity today.',
+    qoderCheckinSignIn: 'This region is not signed in; sign in once here first, then check in.',
     qoderPoll: 'I approved — refresh',
     qoderRegionCn: 'China edition',
     qoderRegionGlobal: 'Global edition',
@@ -2719,13 +2723,31 @@ var groupModelsForUi = (function () {
           // 放 body 里一律 404 `unknown-region`（0.4.1～0.4.15 一直是这么错的，
           // 症状是每次签到都显示「unknown-region」而不是真的签到失败）。
           const answer = await fetchJson(QODER_BASE + '/checkin?region=' + encodeURIComponent(regionId), { method: 'POST', body: {} })
-          if (answer.ok === true) {
-            const body = answer.body !== null && typeof answer.body === 'object' ? answer.body : {}
-            const claimed = body.claimed === true ? '✓' : ''
-            apply({ busy: false, notice: (t('qoderCheckin') + ' ' + claimed).trim(), noticeBad: false })
+          const body = answer.body !== null && typeof answer.body === 'object' ? answer.body : {}
+          // 三种「没签到但也不是故障」的情形要按提示渲染，不能一律标红：
+          // 1) 今天没有签到活动 —— 插件用 HTTP 502 回 `{error:"Qoder is not running
+          //    a check-in for this account today"}`，只看状态码会被误判成链路故障；
+          // 2) 今天已经签过 —— `alreadyClaimed:true`，幂等；
+          // 3) 区域没登录 —— `signed-out`，要让用户先去点登录，而不是反复点签到。
+          const text = typeof answer.error === 'string' ? answer.error : ''
+          if (answer.ok === true && body.claimed === true) {
+            const amount = typeof body.amount === 'number' ? ' +' + String(body.amount) : ''
+            apply({ busy: false, notice: t('qoderCheckin') + amount + ' ✓', noticeBad: false })
             return
           }
-          apply({ busy: false, notice: answer.error, noticeBad: true })
+          if (answer.ok === true && body.alreadyClaimed === true) {
+            apply({ busy: false, notice: t('qoderCheckinDone'), noticeBad: false })
+            return
+          }
+          if (text.indexOf('not running a check-in') >= 0) {
+            apply({ busy: false, notice: t('qoderCheckinNoActivity'), noticeBad: false })
+            return
+          }
+          if (text.indexOf('signed-out') >= 0 || text.indexOf('not signed in') >= 0) {
+            apply({ busy: false, notice: t('qoderCheckinSignIn'), noticeBad: true })
+            return
+          }
+          apply({ busy: false, notice: answer.error === undefined ? t('accLoadFailed') : answer.error, noticeBad: true })
         })()
       }
 
@@ -3227,8 +3249,22 @@ var groupModelsForUi = (function () {
         }
         if (action === 'checkin') {
           const answer = await fetchJson(WB_BASE + '/checkin?region=' + encodeURIComponent(region), { method: 'POST', body: {} })
-          if (answer.ok !== true) throw new Error(answer.error === undefined ? t('accLoadFailed') : answer.error)
-          return answer.body
+          const body = answer.body !== null && typeof answer.body === 'object' ? answer.body : {}
+          // 「今天已经领过」和「今天没有签到活动」都不是故障：前者是幂等成功，
+          // 后者要显示成"无活动"而不是抛错（409 会被当成链路故障标红）。
+          if (answer.ok === true || body.alreadyCheckedIn === true) {
+            const claim = body.claim !== null && typeof body.claim === 'object' ? body.claim : undefined
+            const credit = claim !== undefined && typeof claim.credit === 'number'
+              ? claim.credit
+              : (typeof body.todayCredit === 'number' ? body.todayCredit : undefined)
+            const streak = typeof body.streakDays === 'number' ? body.streakDays : undefined
+            return { alreadyCheckedIn: body.alreadyCheckedIn === true, credit: credit, streakDays: streak, noActivity: false }
+          }
+          const text = typeof answer.error === 'string' ? answer.error : ''
+          if (text.indexOf('not active') >= 0 || text.indexOf('not running') >= 0) {
+            return { alreadyCheckedIn: false, credit: undefined, streakDays: undefined, noActivity: true }
+          }
+          throw new Error(answer.error === undefined ? t('accLoadFailed') : answer.error)
         }
         throw new Error(t('accLoadFailed') + '：' + action)
       }
@@ -3372,8 +3408,20 @@ var groupModelsForUi = (function () {
         apply({ busy: true, notice: undefined })
         void (async function () {
           try {
-            await call(vendor === 'cursor' ? 'checkin' : 'checkin', { region: 'cn' })
-            apply({ busy: false, notice: t('accActionOk'), noticeTone: 'ok' })
+            const result = await call('checkin', { region: 'cn' })
+            const body = result !== null && typeof result === 'object' ? result : {}
+            if (body.noActivity === true) {
+              apply({ busy: false, notice: t('qoderCheckinNoActivity'), noticeTone: 'muted' })
+              return
+            }
+            if (body.alreadyCheckedIn === true) {
+              apply({ busy: false, notice: t('qoderCheckinDone'), noticeTone: 'ok' })
+              load()
+              return
+            }
+            const amount = typeof body.credit === 'number' ? ' +' + String(body.credit) : ''
+            const streak = typeof body.streakDays === 'number' ? '（连续 ' + String(body.streakDays) + ' 天）' : ''
+            apply({ busy: false, notice: (t('accCheckin') + amount + ' ✓' + streak).trim(), noticeTone: 'ok' })
             load()
           } catch (error) {
             apply({ busy: false, error: messageOf(error) })
@@ -3419,7 +3467,11 @@ var groupModelsForUi = (function () {
         h('button', { key: 'refresh', id: 'acc-refresh:' + vendor, type: 'button', style: actionButtonStyle(state.busy === true, theme), disabled: state.busy === true, onClick: load }, t('accRefresh')),
       ]
       if (state.signedIn === true) {
-        buttons.push(h('button', { key: 'checkin', id: 'acc-checkin:' + vendor, type: 'button', style: actionButtonStyle(state.busy === true, theme), disabled: state.busy === true, onClick: checkin }, t('accCheckin')))
+        // 只有 WorkBuddy 国内版有每日签到；Cursor 订阅没有签到机制，
+        // 给 Cursor 摆一个签到按钮只会返回 "no such method"。
+        if (vendor !== 'cursor') {
+          buttons.push(h('button', { key: 'checkin', id: 'acc-checkin:' + vendor, type: 'button', style: actionButtonStyle(state.busy === true, theme), disabled: state.busy === true, onClick: checkin }, t('accCheckin')))
+        }
         buttons.push(h('button', { key: 'signout', id: 'acc-signout:' + vendor, type: 'button', style: actionButtonStyle(state.busy === true, theme), disabled: state.busy === true, onClick: signout }, t('accSignout')))
       }
       const authBlock = typeof state.authUrl === 'string' && state.authUrl !== ''
