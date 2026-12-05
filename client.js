@@ -1497,6 +1497,38 @@ var normalizeModelKey = (function () {
     return s.length >= p.length && s.substring(0, p.length) === p;
   }
 
+  // 归一 key 首段 -> 展示名。首段是小写 id，直接印出来是 `composer` / `nvidia`
+  // 这种生 id；这里把能确定的厂商名补齐，查不到的仍走首段原样兜底。
+  var VENDOR_TITLES = {
+    anthropic: 'Anthropic',
+    openai: 'OpenAI',
+    google: 'Google',
+    xai: 'xAI',
+    baidu: 'Baidu',
+    composer: 'Cursor Composer',
+    cursor: 'Cursor',
+    kilo: 'Kilo',
+    liquid: 'LiquidAI',
+    muse: 'Muse',
+    nemotron: 'NVIDIA',
+    nvidia: 'NVIDIA',
+    openrouter: 'OpenRouter',
+    particle: 'Particle AI',
+    recursive: 'Recursive',
+    reflection: 'Reflection',
+    scaledown: 'ScaleDown',
+    seaglass: 'Seaglass',
+    stealth: 'Stealth',
+    subq: 'SubQ',
+    tidepool: 'Tidepool',
+    flint: 'Flint',
+    iceman: 'Iceman',
+    big: 'Big Pickle',
+    space: 'Space',
+    step: 'StepFun',
+    workbuddy: 'WorkBuddy',
+  };
+
   // vendorOf(modelKey, label) -> 品牌显示名
   function vendorOf(modelKey, label) {
     var k = String(modelKey || '').toLowerCase();
@@ -1511,8 +1543,9 @@ var normalizeModelKey = (function () {
     if (startsWith(k, 'minimax')) return 'MiniMax';
     if (startsWith(k, 'mimo')) return '小米';
     if (startsWith(k, 'hy4')) return 'WorkBuddy';
-    // 其余按首段原样
+    // 其余按首段查表，查不到就原样
     var seg = k.split(/[-+]/)[0];
+    if (seg && has(VENDOR_TITLES, seg)) return VENDOR_TITLES[seg];
     return seg || String(label || '其他');
   }
 
@@ -3788,6 +3821,19 @@ var groupModelsForUi = (function () {
       const byRef = {}
       for (let index = 0; index < list.length; index += 1) byRef[list[index].ref] = list[index]
 
+      // 占位/套餐型分组的展示名。它们归一后是 `default@cursor` / `auto@qoder`
+      // 这种生 id，直接印出来没人看得懂；单个模型的组直接用模型的展示名，
+      // 并把 `default` 这种内部占位词换成用户能识别的档位名。
+      const placeholderTitleOf = function (models, fallback) {
+        if (!Array.isArray(models) || models.length !== 1) return fallback
+        const label = String((models[0] && models[0].label) || '')
+        const bare = label.toLowerCase()
+        if (bare === 'default' || bare === 'auto') return 'Auto'
+        if (bare === 'efficient') return 'Efficient'
+        if (bare === 'ultimate') return 'Ultimate'
+        return label === '' ? fallback : label
+      }
+
       const decorate = function (model) {
         const row = byRef[model.ref]
         return {
@@ -3816,7 +3862,13 @@ var groupModelsForUi = (function () {
           for (let m = 0; m < group.models.length; m += 1) models.push(decorate(group.models[m]))
           vendors.push({
             key: group.key,
-            title: group.title,
+            // 通道视图的二级分组直接渲染这里的 title，占位 key（`default@cursor`
+            // 这类）如果不在这里换名，就会把归一后的生 id 印到页面上。占位组本来
+            // 就是一个模型，直接用它的展示名（Auto / Efficient）比统一叫
+            // 「未标注厂商」更能区分同通道里的多个占位档。
+            title: group.key.indexOf('@') > 0
+              ? placeholderTitleOf(models, unlabeledTitle)
+              : group.title,
             totalChecked: group.totalChecked,
             totalCount: group.totalCount,
             costMin: group.costMin,
@@ -3896,7 +3948,7 @@ var groupModelsForUi = (function () {
      *
      * 三条设计约束，都是被用户明确要求过的：
      * 1. **费率从低到高严格排序**，倍率未知的排最后（不猜、不插队）。
-     * 2. **分组可折叠**，默认只展开第一组——100 多条行摊平了根本翻不动。
+     * 2. **分组可折叠**，默认全部收起——100 多条行摊平了根本翻不动。
      * 3. 每一次勾选都写成 `excludeModels` 的增量，**不写回厂商配置**：倍率推断在宿主，
      *    客户端只表达「参不参与轮换」。
      * @param {object} props 视图数据。
@@ -4280,7 +4332,7 @@ var groupModelsForUi = (function () {
         const outside = []
         const inside = []
         for (let index = 0; index < sorted.length; index += 1) {
-          if (inRange(sorted[index])) inside.push(sorted[index])
+          if (inRange(sorted[index])) inside.push(sorted[index].ref)
           else outside.push(sorted[index].ref)
         }
         const slider = function (id, at, onSet, label) {
@@ -4743,7 +4795,7 @@ var groupModelsForUi = (function () {
        *
        * 失败时 `onOk(null)` 让调用方丢掉本地覆盖、回到宿主视图的值——用户看到的
        * 永远是真实状态，而不是"看起来保存成功了"。
-       * @param {string} field 字段名（`excludeModels` / `priority`）。
+       * @param {string} field 字段名（当前只有 `excludeModels`；`priority` 的界面入口已移除）。
        * @param {any} value 新值。
        * @param {(value: any) => void} onOk 写成功（或失败回落）后的本地状态更新。
        * @returns {void}
@@ -4899,26 +4951,45 @@ var groupModelsForUi = (function () {
         if (busy) return
         const list = Array.isArray(refs) ? refs : []
         if (list.length === 0) return
-        const current = excludedNow.slice()
+        const previous = excludedNow.slice()
         const index = {}
-        for (let at = 0; at < current.length; at += 1) index[current[at]] = at
+        for (let at = 0; at < previous.length; at += 1) index[previous[at]] = at
         let changed = false
+        let current
         if (selected === true) {
+          // 用「先收集要删的集合、再整体过滤」而不是边遍历边 splice：
+          // 边删边改下标会让后续 indexOf 的位置全部偏移，重复 ref 还会多删。
+          const drop = {}
           for (let at = 0; at < list.length; at += 1) {
             const ref = list[at]
-            if (index[ref] === undefined) continue
-            current.splice(current.indexOf(ref), 1)
+            if (index[ref] === undefined || drop[ref] === true) continue
+            drop[ref] = true
             changed = true
           }
+          current = []
+          for (let at = 0; at < previous.length; at += 1) {
+            if (drop[previous[at]] !== true) current.push(previous[at])
+          }
         } else {
+          const add = {}
+          current = previous.slice()
           for (let at = 0; at < list.length; at += 1) {
             const ref = list[at]
-            if (ref === '' || current.indexOf(ref) >= 0) continue
+            if (ref === '' || index[ref] !== undefined || add[ref] === true) continue
+            add[ref] = true
             current.push(ref)
             changed = true
           }
         }
         if (!changed) return
+        // 没有实际变化就不落盘：名单写脏会让用户看到「点了但有东西自己变回来」。
+        if (current.length === previous.length) {
+          let same = true
+          for (let at = 0; at < current.length; at += 1) {
+            if (current[at] !== previous[at]) { same = false; break }
+          }
+          if (same) return
+        }
         saveExcluded(current)
       }
 

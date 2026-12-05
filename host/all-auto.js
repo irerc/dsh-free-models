@@ -272,7 +272,7 @@ export const Config = z.object({
    * `publish()` 的说明）。真正可行的写法是 `configEditor.edit()`，它会把这份快照
    * 持久化——这正是页面能看见它、并在重启后立刻有内容的原因。
    *
-   * 页面**从不**改这个字段（只改 `excludeModels` / `priority`），所以不存在"页面把
+   * 页面**从不**改这个字段（只改 `excludeModels`），所以不存在"页面把
    * 快照写回配置"这条路。
    */
   candidates: z.array(z.object({
