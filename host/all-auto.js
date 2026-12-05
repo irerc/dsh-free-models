@@ -173,8 +173,14 @@ export const Config = z.object({
    *
    * 关掉这个开关 = 把所有已注册通道都算进来（包括你自己加的官方 API 通道）。
    * 那时才真的可能产生账单，所以默认值必须是 true。
+   *
+   * **必须是 volatile**：设置页的开关走 `settings.mutate`，而非 volatile 的字段一律
+   * 被 `settings/rejected: Config field "proxiedOnly" is not volatile` 挡回。0.4.5～
+   * 0.4.15 期间它不是 volatile，于是那个开关**从上线起就没生效过**（勾了也白勾，
+   * 页面还会显示保存成功）。代价是运行时读到的是 `{get,set}` 引用而不是布尔值，
+   * 所以所有读取点都必须过 `volatileValue()`（见 `effectiveConfig()`）。
    */
-  proxiedOnly: z.boolean().default(true),
+  proxiedOnly: z.boolean().default(true).volatile(),
 
   /**
    * **兼容保留**：老配置里写的 `freeOnly: true` 仍然按老语义生效
@@ -778,7 +784,7 @@ class AllAutoAdapter extends LlmAdapter {
         return { provider: provider, models: [] }
       }
     }))
-    const all = buildCandidates(views, this.config)
+    const all = buildCandidates(views, this.effectiveConfig())
     this.publish(all)
     const usable = this.applyExclusions(all)
     return this.deprioritizeExhausted(usable)
@@ -1050,6 +1056,22 @@ class AllAutoAdapter extends LlmAdapter {
   }
 
   /**
+   * 把配置里**被 volatile 化**的布尔字段解引用成普通值。
+   *
+   * 为什么需要：`z.boolean().volatile()` 在真实宿主上会把 `this.config.proxiedOnly`
+   * 变成 `{get, set}` 引用，`!== false` 永远为真——开关就会被静默忽略，而且症状是
+   * "关掉当没关"，比报错更难查。这里统一过 `volatileValue()`，普通值与引用值两种
+   * 形态都能正确读出（单测直接构造 config 对象时就是普通值）。
+   * @returns {Record<string, any>} 供 `buildCandidates()` 使用的配置副本。
+   */
+  effectiveConfig() {
+    return Object.assign({}, this.config, {
+      proxiedOnly: volatileValue(this.config === null || this.config === undefined ? undefined : this.config.proxiedOnly, true),
+      freeOnly: volatileValue(this.config === null || this.config === undefined ? undefined : this.config.freeOnly, false),
+    })
+  }
+
+  /**
    * 已注册的 provider（拿到的是"哪些通道真的在跑"）。
    * @returns {Promise<any[]|null>} provider 列表；读不到返回 null。
    */
@@ -1093,7 +1115,7 @@ class AllAutoAdapter extends LlmAdapter {
     if (usable.length === 0) {
       throw new LlmError(
         'All Auto: no candidate model is available (' + all.length + ' in pool, proxiedOnly='
-          + (this.config.proxiedOnly !== false) + ', freeOnly=' + (this.config.freeOnly === true)
+          + (this.effectiveConfig().proxiedOnly !== false) + ', freeOnly=' + (this.effectiveConfig().freeOnly === true)
           + '). Check that a proxied channel is signed in, or adjust proxiedOnly/freeOnly/exclude/cost.',
         'INVALID_MODEL',
       )

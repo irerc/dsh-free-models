@@ -2707,7 +2707,10 @@ var groupModelsForUi = (function () {
       const checkin = function (regionId) {
         apply({ busy: true, notice: undefined })
         void (async function () {
-          const answer = await fetchJson(QODER_BASE + '/checkin', { method: 'POST', body: { region: regionId } })
+          // 区域必须放 query：Qoder 的 /checkin 用 `queriedRegion()` 从 URL 取，
+          // 放 body 里一律 404 `unknown-region`（0.4.1～0.4.15 一直是这么错的，
+          // 症状是每次签到都显示「unknown-region」而不是真的签到失败）。
+          const answer = await fetchJson(QODER_BASE + '/checkin?region=' + encodeURIComponent(regionId), { method: 'POST', body: {} })
           if (answer.ok === true) {
             const body = answer.body !== null && typeof answer.body === 'object' ? answer.body : {}
             const claimed = body.claimed === true ? '✓' : ''
