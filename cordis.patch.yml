@@ -34,15 +34,13 @@
       name: dsh-free-models/host/fix-code-mode.js
     - id: free-opencode
       name: dsh-free-models/host/opencode-bridge-entry.js
-    - id: free-workbuddy
-      name: dsh-connect-workbuddy
-      # 只预置「每日自动签到」开关；账号成员表与账号本身是本机独立的，
-      # 登录后在 设置 → WorkBuddy → 账号池 点一次「全选」并保存即可开始自动签到。
-      config:
-        regions:
-          cn:
-            pool:
-              autoCheckin: true
+    # WorkBuddy 不再从这里插入：profile 里 `dsh-connect-workbuddy` 已经是独立 bundle，
+    # 这里再 insert 一份会变成**两个实例**（同一个 provider 被注册两次）。
+    # 自动签到开关 config 由 profile 的 cordis.patch.yml 里同一 id 的条目覆盖，
+    # 效果等价，但只挂载一次。要单独启用本包时再把下面几行取消注释。
+    #   - id: free-workbuddy
+    #     name: dsh-connect-workbuddy
+    #     config: { regions: { cn: { pool: { autoCheckin: true } } } }
     # Qoder：国内版（qoder.cn，provider = qoder-cn）与国际版（qoder.com，provider = qoder）
     # 各一组模型，两个是**独立**的 provider，可以同时在线。
     # 首次使用在「插件」页 → Qoder 卡片里点一次登录（设备码/浏览器）；

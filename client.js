@@ -36,7 +36,7 @@
   'use strict'
 
   /** 当前版本（与 package.json 同步，便于页面上做诊断）。 */
-  const VERSION = '0.4.14'
+  const VERSION = '0.4.15'
 
   /** 模块 id：与包名一致，`<包名>/client` 与裸包名会归一化到同一图行。 */
   const MODULE_ID = 'dsh-free-models'
@@ -146,11 +146,11 @@
     registered: '已注册',
     unregistered: '未注册',
     unknown: '未知',
-    notServed: '未发现设置命名空间',
+    notServed: '未找到对应的设置项',
     configured: '已配置',
     partial: '部分缺失',
     empty: '尚未配置',
-    noDiscovery: '该厂商不提供发现接口',
+    noDiscovery: '该厂商没有提供模型发现接口，模型需手动配置',
     modelsUnit: '个',
     set: '已设置',
     unset: '未设置',
@@ -161,7 +161,7 @@
     regionOn: '已启用',
     regionOff: '未启用',
     regionUnknown: '无法判断',
-    qoderRegionsHint: 'Qoder 的区域开关在它自己的插件设置卡片里（Plugins 页 → Qoder）。本机这版 DSH 没有 Plugins 页，所以下面这个面板直接调用 Qoder 插件挂在宿主 webServer 上的路由，把区域、登录、签到、模型清单搬到这里。',
+    qoderRegionsHint: 'Qoder 的区域开关由 Qoder 插件自身管理。本机 DSH 未提供插件设置页，下面的面板改为直接读取该插件的宿主路由，显示区域、登录、签到与模型清单。',
     qoderPanelTitle: 'Qoder 面板（直连插件路由）',
     qoderPanelHint: '数据来自 Qoder 插件自身的宿主路由，其中状态读取 /plugins/dsh-connect-qoder/status。',
     qoderActivated: '已激活',
@@ -172,15 +172,15 @@
     qoderLoggingIn: '等待授权…',
     qoderCheckin: '今日签到',
     qoderCheckinDone: '已签到',
-    qoderPoll: '我已批准，刷新',
+    qoderPoll: '已完成授权，点此刷新状态',
     qoderRegionCn: '国内版',
     qoderRegionGlobal: '国际版',
-    qoderNoRegions: '宿主没有报告任何 Qoder 区域：确认这一行启用了 enabledRegions。',
+    qoderNoRegions: '宿主没有报告任何 Qoder 区域。可检查 Qoder 这一行的区域配置是否启用。',
     qoderOpen: '打开授权页',
     qoderModels: '模型清单',
     qoderNoRoute: '这个宿主没有挂载 Qoder 路由（插件未安装或版本过旧）',
     quotaPanelTitle: '本地额度记账',
-    quotaPanelHint: '这里清除的是本机的 429/403 记账（$DSH_HOME/.dsh-free-models-quota.json）。清除后下一次请求会重新询问上游。额度由上游管理，到达恢复时间后会自动恢复，清除记账不会增加额度。',
+    quotaPanelHint: '此按钮清除本机的冷却与记账（$DSH_HOME/.dsh-free-models-quota.json），下一次请求会重新询问上游，不会增加上游额度。Kilo 与 OpenCode 没有设备标识文件，上游额度按出口 IP、账号与每日时间桶计算，需要等待上游自行恢复。需要跨通道兜底时，可在模型选择器中选择 All Auto。',
     quotaResetAll: '重置全部',
     quotaResetOne: '重置这一条',
     quotaEmpty: '台账里没有未恢复的条目',
@@ -188,16 +188,16 @@
     resetting: '重置中…',
     resetOk: '已清除 {0} 条记账',
     resetFailed: '重置失败',
-    regionsMissing: '一个区域路由都没发现：确认 Qoder 这一行处于启用状态。',
-    centralToggle: '集中显示所有厂商的模型设置',
+    regionsMissing: '没有发现可用的 Qoder 区域，可确认 Qoder 这一行处于启用状态。',
+    centralToggle: '集中显示各通道的模型设置',
     centralToggleHint: '关掉后本页只留这个开关；这是免费模型设置的统一入口，不会改动其它插件的设置页。',
     styleLabel: '界面风格',
     styleMiuix: 'MIUIX',
     styleGeneric: '通用',
-    styleHint: '每个厂商的信息与操作都放在同一套分区卡片里：标题 → 状态 → 动作 → 说明。MIUIX 风格采用卡片分组、圆角 14px、蓝色强调竖条与 list-item 行（图标 + 标题 + 副标题 + 值/开关），主题跟随系统深/浅色；通用风格沿用本页原先的细边框外观。切换只影响本页。',
+    styleHint: '各厂商使用同一套分区卡片：标题、状态、操作、说明。MIUIX 为卡片分组与圆角外观，主题跟随系统深浅色；通用风格沿用细边框外观。切换只影响本页。',
     // 厂商切换 + 更多设置：主界面只保留常用功能，累赘项折叠进「更多设置」。
     vendorSwitchTitle: '模型厂商',
-    vendorSwitchHint: '在这里切换厂商，主界面只显示该厂商的配置；「总览」显示全部',
+    vendorSwitchHint: '在这里切换厂商，主界面只显示该厂商的配置；「总览」按通道分组显示已发现的模型',
     vendorTabAll: '总览',
     moreSettingsTitle: '更多设置',
     moreSettingsHint: '入口开关、风格切换、本地限额重置等不常用设置',
@@ -209,30 +209,31 @@
     valueOff: '关',
     disabled: '集中显示已关闭。打开上面的开关即可恢复——它只影响本页，各插件自带的设置入口不受影响。',
     singleEntryTitle: '关于设置入口',
-    singleEntryHint: '免费模型的所有配置、账号、模型总览与额度都集中在这一个页面里，不需要切换页面。Kilo / OpenCode / WorkBuddy / Qoder / Cursor 各自注册的设置页入口已从侧栏收敛掉，它们的登录、签到、配置与模型清单都已内联到本页下方各分组。',
+    singleEntryHint: '免费模型的配置、账号、模型总览与额度都在本页，不需要切换页面。Kilo、OpenCode、WorkBuddy、Qoder、Cursor 的独立设置入口已从侧栏移除，登录、签到与配置并入下方分组。',
     aboutTitle: '关于',
-    aboutHint: '本插件与页面设计基于以下开源项目，感谢各位作者的工作。点击可查看项目主页与许可证。',
+    aboutHint: '本页设计参考了以下开源项目，点击可查看项目主页与许可证。',
     aboutProject: '{0} · {1}',
     loadFailed: '读取失败',
     remoteDown: '客户端 Remote 服务不可用，页面只能显示静态说明。',
     allAutoTitle: 'All Auto',
     allAutoPool: '免费池',
     allAutoChannels: '个通道在线',
-    allAutoHint: '把下面所有通道的免费模型汇成一个选项。每次请求按费用比率从低到高选择一个通道；当额度用尽、被 429 限流或通道故障时，会在同一次请求内切换到下一个通道，新的请求从上次之后的通道继续。开始输出内容后不会再切换模型。',
+    allAutoHint: '把下面已登录通道的免费模型汇成一个选项。每次请求按费用比率从低到高选择一个通道；当额度用尽、被 429 限流或通道故障时，会在同一次请求内切换到下一个通道，新的请求从上次之后的通道继续。开始输出内容后不会再切换模型。',
     allAutoEmpty: '当前一个通道都没在线：先在下面登录任意厂商，再点右上角刷新。',
     allAutoModels: '参与轮换的模型',
-    allAutoModelsHint: '默认全部参与，费用比率低的排在前面；取消勾选即从轮换中移除，勾选结果会保存。',
+    allAutoModelsHint: '默认全部参与，费用比率低的排在前面。逐条勾选与分组开关在下面的「模型总览」里，两处改的是同一份轮换名单。',
+    allAutoGoOverview: '下面「模型总览」里有逐条清单、分组开关与按费率筛选；这里只按通道汇总参与数量。',
     allAutoFree: '免费',
     allAutoSelectAll: '全选',
     allAutoSelectNone: '全不选',
-    allAutoNoCandidates: '还没有候选数据：先发起一次对话，宿主建好候选池后这里就会出现可勾选的模型。',
+    allAutoNoCandidates: '还没有候选数据。先发起一次对话，候选池建好后这里会列出可勾选的模型。',
     allAutoExcludedCount: '已排除 {0} 个',
     allAutoSaveFailed: '保存失败：{0}',
     allAutoProxiedOnly: '只轮换反代通道',
-    allAutoProxiedOnlyHint: '反代是把第三方厂商的免费额度代理进来，使用这类通道不会产生账单，其中部分通道会消耗厂商积分（例如 WorkBuddy 的 x0.79）。勾选后只包含这类通道，这是默认状态；取消勾选后，自己添加的官方 API 通道也会加入轮换，这类通道可能产生费用。倍率只影响尝试顺序，不影响哪些通道可以加入。',
+    allAutoProxiedOnlyHint: '反代是把第三方厂商的免费额度代理进来。这类通道不增加账户扣费，但部分通道会消耗厂商积分，例如 WorkBuddy 的 x0.79。勾选后只包含这类通道，这是默认状态；取消勾选后，自己添加的官方 API 通道也会加入轮换，可能产生费用。倍率只影响尝试顺序。',
     // All Auto「无响应」看门狗：两分钟没输出就换；连续多次无响应则冷却该模型。
     allAutoStallTitle: '无响应看门狗',
-    allAutoStallHint: '某个候选在“当前模型可用时就不换、当前模型两分钟没输出就换下一个；同一个模型连续多次无响应就临时三小时不换”。全部可在下面调整。',
+    allAutoStallHint: '当前模型可用时保持不换；两分钟没有输出就换下一个；同一模型连续多次无响应时暂时跳过三小时。以上参数可在下面调整。',
     stallTimeoutMs: '无响应阈值（毫秒）',
     stallTimeoutHint: '当前候选在这个时间内没吐出任何内容，就判定为“无响应”并换下一个。默认 120000（2 分钟）。设 0 或负数关掉此判断。',
     maxConsecutiveStalls: '连续无响应次数',
@@ -266,23 +267,29 @@
     accWorkBuddyHint: '国内版与国际版是两个独立供应商，各有自己的账号与积分；国内版支持每日签到。',
     accCursorHint: 'Cursor 订阅走浏览器登录；登录链接由插件在本机打开，完成后点「刷新状态」。',
     initFailedTitle: 'All Auto 设置页初始化失败',
-    initFailedHint: '下方为原始错误信息。修正插件后刷新页面即可；若错误反复出现，可将此内容提供给开发者。',
+    initFailedHint: '下方为原始错误信息。修正插件后刷新页面即可；若反复出现，可把这段内容一并附上。',
     modelTableTitle: '模型总览',
-    modelTableHint: '所有来源的模型都在这里；每个来源单独一行。勾选决定它是否参与 All Auto 轮换，↑↓ 决定谁先上。',
-    modelTableEmpty: '还没有发现到模型：各厂商卡片显示「未配置」时，先去对应插件页登录/填凭据。',
-    colModel: '模型',
-    colSource: '来源',
-    colCost: '倍率',
-    colQuota: '额度',
-    colRotate: '轮换',
-    colPriority: '优先级',
+    modelTableHint: '同一通道的同一家模型收在一组里，组内严格按倍率从低到高排；点组标题可折叠，右侧按钮一键开关整组。顶部可切「按通道 / 按厂商 / 按费率」，「按费率」是一条可拖动的区间条，把区间外的模型一次性排除。勾选只写「参不参与轮换」，不改厂商自己的配置。',
+    modelTableEmpty: '还没有候选数据：宿主建池后才会发布候选快照，第一次真实请求之后再看这一页。',
+    overviewByChannel: '按通道',
+    overviewByVendor: '按厂商',
+    overviewByCost: '按费率',
+    overviewStat: '参与 {0} / 共 {1}',
+    overviewExpandAll: '全部展开',
+    overviewCollapseAll: '全部收起',
+    overviewAllOn: '全开',
+    overviewAllOff: '全关',
+    overviewCrossTitle: '跨渠道同款',
+    overviewCrossCount: '共 {0} 组，勾选即同时开关它在所有通道里的条目',
+    overviewCrossHint: '这些模型在多个通道里是同一个东西。勾上/取消就是一次性把它在每个通道里的条目一起加进或移出轮换。',
+    overviewChannelsUnit: '个通道',
+    overviewRangeApply: '排除区间外 {0} 个',
+    overviewRangeKeep: '只留区间内 {0} 个',
+    overviewRangeNow: '当前参与 {0} / 共 {1}',
+    overviewRangeHint: '滑条按真实倍率档位走，共 {0} 档。只挑范围，点按钮才真正落盘：改的是轮换名单（excludeModels），不动厂商配置。',
     quotaNone: '—',
     quotaUntil: '{0} 恢复',
     quotaRegion: '区域受限，{0}',
-    rotateOn: '参与',
-    rotateOff: '排除',
-    moveUp: '↑',
-    moveDown: '↓',
     allAutoConfig: 'All Auto 的设置页就在下面：勾选哪些模型参与轮换。开关类配置（enabled / freeOnly / rotate / providers / exclude / cost / refreshMs / maxAttempts）仍写在插件配置里。',
     cfgTitle: '可编辑配置（即时生效）',
     cfgEmpty: '这个方案没有可即时修改的字段：其余配置需要在插件配置文件里改并重载。',
@@ -394,7 +401,8 @@
     allAutoHint: 'One option that rotates across every free model below. Each request tries the cheapest by cost ratio first; if that channel is out of quota, rate-limited (429) or unavailable, it switches within the same request, and a new request resumes after the previous one. It does not switch once content has been emitted.',
     allAutoEmpty: 'No channel is online yet: sign in to any vendor below, then press Refresh.',
     allAutoModels: 'Models in rotation',
-    allAutoModelsHint: 'Everything takes part by default, cheapest cost ratio first; untick a model to drop it out of rotation. The selection is saved.',
+    allAutoModelsHint: 'Everything takes part by default, cheapest cost ratio first. The per-model list and group switches live in the Model overview below; both edit the same rotation list.',
+    allAutoGoOverview: 'The Model overview below has the per-model list, group switches and rate filtering; this block only summarises participation per channel.',
     allAutoFree: 'free',
     allAutoSelectAll: 'All',
     allAutoSelectNone: 'None',
@@ -432,21 +440,27 @@
     initFailedTitle: 'All Auto settings page failed to initialise',
     initFailedHint: 'The original error is shown below. Refresh the page after correcting the plugin; if the message keeps appearing, you can share this text with the developer.',
     modelTableTitle: 'Model overview',
-    modelTableHint: 'Every model from every source, one row per source. The checkbox decides whether it joins the All Auto rotation; the arrows decide who goes first.',
-    modelTableEmpty: 'No models discovered yet: when a vendor card says "not configured", sign in or add credentials on its plugin page first.',
-    colModel: 'Model',
-    colSource: 'Source',
-    colCost: 'Rate',
-    colQuota: 'Quota',
-    colRotate: 'Rotate',
-    colPriority: 'Priority',
+    modelTableHint: 'Models from the same vendor on the same channel sit in one group, sorted strictly by rate, cheapest first. Click a group title to fold it; the buttons on the right toggle the whole group. The top switch offers by channel / by vendor / by rate, where "by rate" is a draggable range that excludes everything outside it in one go. A checkbox only decides rotation membership; it never writes to the vendor config.',
+    modelTableEmpty: 'No candidate data yet: the host publishes its candidate snapshot after the pool is first built, so check back after one real request.',
+    overviewByChannel: 'By channel',
+    overviewByVendor: 'By vendor',
+    overviewByCost: 'By rate',
+    overviewStat: 'in {0} / {1}',
+    overviewExpandAll: 'Expand all',
+    overviewCollapseAll: 'Collapse all',
+    overviewAllOn: 'All on',
+    overviewAllOff: 'All off',
+    overviewCrossTitle: 'Same model, several channels',
+    overviewCrossCount: '{0} groups; one checkbox toggles every channel at once',
+    overviewCrossHint: 'These are the same model offered on several channels. Ticking or clearing adds or removes all of its channel entries from the rotation at once.',
+    overviewChannelsUnit: 'channels',
+    overviewRangeApply: 'Exclude {0} outside',
+    overviewRangeKeep: 'Keep only {0} inside',
+    overviewRangeNow: 'in {0} / {1}',
+    overviewRangeHint: 'The sliders step through the {0} real rate tiers. They only pick a range; the buttons do the writing. What changes is the rotation list (excludeModels), never the vendor config.',
     quotaNone: '—',
     quotaUntil: 'back {0}',
     quotaRegion: 'region blocked, {0}',
-    rotateOn: 'in',
-    rotateOff: 'out',
-    moveUp: '↑',
-    moveDown: '↓',
     allAutoConfig: "All Auto's settings are right below: tick which models take part in the rotation. The switches (enabled / freeOnly / rotate / providers / exclude / cost / refreshMs / maxAttempts) stay in the plugin config.",
     cfgTitle: 'Editable settings (live)',
     cfgEmpty: 'This scheme has no live-editable fields: the rest needs a config-file edit and plugin reload.',
@@ -488,6 +502,10 @@
     {
       key: 'kilo',
       title: 'Kilo',
+      // providerId：宿主真实注册的 provider 名。`key` 只是本页的内部短名。
+      // 两者不一致时（cursor vs cursor-subscription、qoder vs qoder-cn），
+      // 任何「按 key 当 provider 用」的地方都会静默失配。
+      providerId: 'kilo',
       settingsNs: 'kilo-gateway',
       sectionIds: ['kilo-gateway'],
       location: 'plugins',
@@ -497,6 +515,7 @@
     {
       key: 'opencode',
       title: 'OpenCode',
+      providerId: 'opencode-bridge',
       settingsNs: 'opencode-bridge',
       sectionIds: ['opencode-bridge'],
       location: 'settings',
@@ -504,6 +523,7 @@
     {
       key: 'workbuddy',
       title: 'WorkBuddy',
+      providerId: 'workbuddy',
       settingsNs: 'dsh-connect-workbuddy',
       sectionIds: ['dsh-connect-workbuddy'],
       location: 'settings',
@@ -511,6 +531,8 @@
     {
       key: 'qoder',
       title: 'Qoder',
+      // 主 provider 取国内版：它是默认启用的那个区域，国际版是同一条厂商行下的另一个 provider。
+      providerId: 'qoder-cn',
       settingsNs: 'llm-qoder',
       sectionIds: ['llm-qoder', 'qoder'],
       location: 'plugins',
@@ -531,6 +553,7 @@
     {
       key: 'cursor',
       title: 'Cursor',
+      providerId: 'cursor-subscription',
       settingsNs: 'cursor-subscription',
       sectionIds: ['cursor-subscription'],
       location: 'settings',
@@ -540,7 +563,7 @@
         ref: 'CURSOR_SUBSCRIPTION_OAUTH',
         label: 'CURSOR_SUBSCRIPTION_OAUTH',
         readonly: true,
-        note: '结构化 OAuth，请从上面的账号面板登录，勿手改',
+        note: '结构化 OAuth 凭据，由上方账号面板的登录流程写入',
       }],
     },
   ]
@@ -810,7 +833,7 @@
       if (hit && typeof entry.settingsNs === 'string' && entry.settingsNs !== '') {
         return {
           ns: entry.settingsNs,
-          providerId: typeof entry.provider === 'string' ? entry.provider : vendor.key,
+          providerId: typeof entry.provider === 'string' && entry.provider !== '' ? entry.provider : providerIdOf(vendor),
         }
       }
     }
@@ -819,10 +842,27 @@
       const view = views[index]
       if (view === null || typeof view !== 'object' || typeof view.ns !== 'string') continue
       if (view.ns === vendor.settingsNs || mentions(view.ns, vendor)) {
-        return { ns: view.ns, providerId: vendor.key }
+        return { ns: view.ns, providerId: providerIdOf(vendor) }
       }
     }
-    return { ns: vendor.settingsNs, providerId: vendor.key }
+    return { ns: vendor.settingsNs, providerId: providerIdOf(vendor) }
+  }
+
+  /**
+   * 厂商行对应的真实 provider id。
+   *
+   * 历史坑：早期版本直接拿 `vendor.key`（UI 短名）当 provider 用，于是
+   * `cursor` / `qoder` / `opencode` 三个 key 与真实 provider 名
+   * （`cursor-subscription` / `qoder-cn` / `opencode-bridge`）失配，
+   * 发现结果与在线状态全部落空。现在统一走这里，`providerId` 缺省才回落到 key。
+   *
+   * @param {{key: string, providerId?: string}} vendor 厂商行。
+   * @returns {string} provider id。
+   */
+  function providerIdOf(vendor) {
+    if (vendor === null || typeof vendor !== 'object') return ''
+    if (typeof vendor.providerId === 'string' && vendor.providerId !== '') return vendor.providerId
+    return typeof vendor.key === 'string' ? vendor.key : ''
   }
 
   /**
@@ -1055,6 +1095,9 @@
     for (let index = 0; index < VENDORS.length; index += 1) {
       const vendor = VENDORS[index]
       if (vendor.key === provider) return vendor.title
+      // 真实 provider 名可能和 UI 短名不同（cursor-subscription / opencode-bridge / qoder-cn），
+      // 不认这里就会把生 id 直接印在「来源」列上。
+      if (typeof vendor.providerId === 'string' && vendor.providerId === provider) return vendor.title
       const regions = Array.isArray(vendor.regions) ? vendor.regions : []
       for (let cursor = 0; cursor < regions.length; cursor += 1) {
         const region = regions[cursor]
@@ -1269,6 +1312,481 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 跨渠道归一化 + 分组树（由 tools/model-groups.snippet.js 内联而来）
+  //
+  // 为什么放在模块作用域：它不依赖任何宿主服务，纯函数，ModelOverview 直接调用。
+  // 语法刻意限制在 ES5/ES2015 安全子集（全 var、无箭头函数/可选链/模板串），
+  // 因为目标运行时是 Android WebView，并且这里不能 require 任何 @deepseek-ai 包。
+  // ---------------------------------------------------------------------------
+
+/* ============================================================================
+ * 免费模型总览 · 跨渠道同名模型归一化 + 分组树 —— 可内联片段
+ * ----------------------------------------------------------------------------
+ * 目标环境：Android WebView + 宿主模块加载器
+ * 语法基线：ES5 / ES2015 安全子集
+ *   - 只用 var + 普通 function 声明；不用 => / ?. / ?? / 模板串 / class 私有字段
+ *   - 不用 import / export / 顶层 await
+ *   - 不用 String.includes / Array.find / Array.from / Object.assign（老 WebView 不保证）
+ * 只暴露两个顶层名字：normalizeModelKey、groupModelsForUi
+ * vendorOf 挂在 groupModelsForUi.vendorOf 上（也给 normalizeModelKey.vendorOf）
+ * ========================================================================= */
+
+/* ---------------------------------------------------------------------------
+ * 1) normalizeModelKey(providerId, modelId, modelName) -> string
+ *    name 优先（渠道会把 id 折叠/加后缀，name 才是人看到的型号）；
+ *    同一套规则再算一遍 id，只借 id 末位判断一个特例：max（见 DISCRIMINATOR）
+ * ------------------------------------------------------------------------ */
+var normalizeModelKey = (function () {
+  'use strict';
+
+  /* --- 词表 ------------------------------------------------------------- */
+
+  // 括号里出现这些词 = 纯元信息，整个括号丢弃（free / 版本尾巴 / 上下文长度 / 计费说明）
+  var NOISE_WORDS = {
+    'free': 1, '免费': 1, '多模态': 1, 'multimodal': 1, '预览': 1, 'preview': 1,
+    '即将下线': 1, '轻量': 1, '仅积分制': 1, '积分制': 1, '内置思考': 1,
+    '视觉': 1, 'vision': 1, '错峰': 1, 'no': 1, 'zdr': 1, 'nzdr': 1,
+    '1m': 1, '2m': 1, '4m': 1, '32k': 1, '64k': 1, '128k': 1, '200k': 1, '256k': 1,
+    '4k': 1, '8k': 1, '16k': 1, '仅直连可用': 1, 'agent': 1, '循环会': 1,
+    '413': 1, '超限': 1, '直连': 1
+  };
+
+  // 作为独立 token 出现时不区分模型 -> 直接删
+  var NOISE_TOKENS = { 'free': 1, 'preview': 1 };
+
+  // 尾部上下文长度
+  var CONTEXT_TOKENS = {
+    '1m': 1, '2m': 1, '4m': 1, '8k': 1, '16k': 1, '32k': 1, '64k': 1,
+    '128k': 1, '200k': 1, '256k': 1, '4k': 1
+  };
+
+  // 尾部档位/推理预算：不参与归一（同一模型的推理档，不是另一个模型）
+  var TIER_TOKENS = {
+    'medium': 1, 'high': 1, 'xhigh': 1, 'low': 1, 'minimal': 1,
+    'fast': 1, 'thinking': 1, 'exp': 1
+  };
+
+  // 占位 / 路由 / 套餐：不是模型，加 @provider 后缀，绝不跨渠道合并
+  var PLACEHOLDER_KEYS = {
+    'auto': 1, 'default': 1, 'router': 1, 'all-auto': 1,
+    'openrouter-models-router': 1, 'ultimate': 1, 'efficient': 1,
+    'sonus': 1, 'cantus': 1
+  };
+
+  // id 末位若是这些词，说明 id 携带了 name 没写的「身份」→ 拼进 key
+  // 依据：lead 拍板 kimi-k3-max 是独立大参数版，与 workbuddy kimi-k3-1 不合并
+  var DISCRIMINATOR = { 'max': 1 };
+
+  var BUILD_STAMP_RE = /^\d{4,}$/;
+  var COST_TAIL_RE = /\s*[·•]\s*x\s*\d+(?:\.\d+)?[\s\S]*$/i;
+  var PAREN_RE = /\(([^)]*)\)|（([^）]*)）/g;
+  var BRAND_PREFIX_RE = /^[A-Za-z][A-Za-z0-9 .&'+]{0,28}:\s+/;
+  var CJK_BRAND_PREFIX_RE = /^(千帆|智谱|百度|阿里|腾讯|字节|月之暗面|深度求索|商汤)\s*/;
+  var DOTTED_BRAND_PREFIX_RE = /^[^·:()（）]{1,20}·\s*/;
+  var BRAND_WORD_PREFIX_RE =
+    /^(?:xiaomi|baidu|nvidia|liquidai|meta|moonshot|alibaba|anthropic|openai|amazon|cohere|mistral|stepfun|zhipu)\s+/i;
+
+  /* --- 小工具 ----------------------------------------------------------- */
+
+  function has(obj, k) {
+    return Object.prototype.hasOwnProperty.call(obj, k);
+  }
+
+  // 把 "a·b,c d" 切成小写 token
+  function splitParenTokens(text) {
+    var out = [];
+    var parts = String(text).split(/[·•,，;；、\/|\s]+/);
+    for (var i = 0; i < parts.length; i++) {
+      var t = parts[i];
+      if (t) out.push(t.toLowerCase());
+    }
+    return out;
+  }
+
+  // 括号内容：全是元信息 -> null；否则返回要保留的限定词
+  function classifyParen(inner) {
+    var tokens = splitParenTokens(inner);
+    if (!tokens.length) return '';
+    var kept = [];
+    for (var i = 0; i < tokens.length; i++) {
+      if (!has(NOISE_WORDS, tokens[i])) kept.push(tokens[i]);
+    }
+    if (!kept.length) return '';
+    return kept.join('-');
+  }
+
+  /* --- 主体：把一段人类可读文本归一到 key -------------------------------- */
+
+  function canonicalize(text) {
+    var s = String(text === null || text === undefined ? '' : text);
+    s = s.replace(/^\s+|\s+$/g, '');
+    if (!s) return '';
+
+    // (a) 计费倍率尾巴 "· x0.30" / "· x0.20 错峰"
+    s = s.replace(COST_TAIL_RE, ' ');
+
+    // (b) 括号 —— 必须在品牌前缀之前！
+    //     反例：'智谱 GLM-4.7-Flash（免费·200K）' 先剥品牌会把括号里的 · 当分隔符
+    var qualifiers = [];
+    s = s.replace(PAREN_RE, function (m, half, full) {
+      var inner = half !== undefined && half !== null ? half : full;
+      var kept = classifyParen(inner);
+      if (kept) qualifiers.push(kept);
+      return ' ';
+    });
+
+    // (c) 品牌前缀（4 种形态）
+    s = s.replace(BRAND_PREFIX_RE, '');
+    s = s.replace(CJK_BRAND_PREFIX_RE, '');
+    s = s.replace(DOTTED_BRAND_PREFIX_RE, '');
+    s = s.replace(BRAND_WORD_PREFIX_RE, '');
+
+    // (d) 统一分隔符；保留 . 作为版本点（glm-5.3 !== glm-53）
+    s = s.toLowerCase();
+    s = s.replace(/[:：]/g, '-');
+    s = s.replace(/[\s_\/\\]+/g, '-');
+    s = s.replace(/[^a-z0-9.\-\u4e00-\u9fff]+/g, '-');
+
+    // (e) 切 token
+    var rawTokens = s.split('-');
+    var tokens = [];
+    for (var i = 0; i < rawTokens.length; i++) {
+      var t = rawTokens[i];
+      if (!t) continue;
+      if (has(NOISE_TOKENS, t)) continue;
+      tokens.push(t);
+    }
+
+    // (f) 只从尾部剥构建戳 / 上下文长度 / 档位（中段的数字是型号身份）
+    var guard = 0;
+    while (tokens.length > 1 && guard++ < 8) {
+      var last = tokens[tokens.length - 1];
+      if (has(CONTEXT_TOKENS, last) || has(TIER_TOKENS, last) || BUILD_STAMP_RE.test(last)) {
+        tokens.pop();
+      } else {
+        break;
+      }
+    }
+
+    var key = tokens.join('-').replace(/^-+|-+$/g, '');
+
+    // (g) 括号里真正区分模型的限定词
+    if (qualifiers.length) {
+      key = key + '+' + qualifiers.join('+');
+    }
+    return key;
+  }
+
+  /* --- 厂商归类 --------------------------------------------------------- */
+
+  function startsWith(s, p) {
+    return s.length >= p.length && s.substring(0, p.length) === p;
+  }
+
+  // vendorOf(modelKey, label) -> 品牌显示名
+  function vendorOf(modelKey, label) {
+    var k = String(modelKey || '').toLowerCase();
+    if (startsWith(k, 'claude')) return 'Anthropic';
+    if (startsWith(k, 'gpt') || startsWith(k, 'codex')) return 'OpenAI';
+    if (startsWith(k, 'gemini')) return 'Google';
+    if (startsWith(k, 'grok')) return 'xAI';
+    if (startsWith(k, 'glm')) return '智谱';
+    if (startsWith(k, 'qwen') || startsWith(k, 'qwq')) return '阿里';
+    if (startsWith(k, 'deepseek')) return 'DeepSeek';
+    if (startsWith(k, 'kimi')) return '月之暗面';
+    if (startsWith(k, 'minimax')) return 'MiniMax';
+    if (startsWith(k, 'mimo')) return '小米';
+    if (startsWith(k, 'hy4')) return 'WorkBuddy';
+    // 其余按首段原样
+    var seg = k.split(/[-+]/)[0];
+    return seg || String(label || '其他');
+  }
+
+  /* --- 对外：normalizeModelKey ------------------------------------------ */
+
+  function normalizeModelKey(providerId, modelId, modelName) {
+    var vendor = String(providerId === null || providerId === undefined ? '' : providerId);
+    vendor = vendor.toLowerCase();
+
+    var nameKey = canonicalize(modelName);
+    var idKey = canonicalize(modelId);
+
+    var key = nameKey;
+    if (!key) key = idKey;
+    if (!key || key.length < 2) key = idKey || key;
+    if (!key) key = 'unknown';
+
+    // 特例：id 末位是身份词（目前只有 max），而 name 没写 -> 拼上，避免把
+    // kimi-k3-max（大参数版）和 kimi-k3-1（标准版，name 都叫 Kimi-K3）合成一个
+    if (idKey) {
+      var idTokens = idKey.split('-');
+      var tail = idTokens[idTokens.length - 1];
+      if (tail && has(DISCRIMINATOR, tail)) {
+        var suffix = '-' + tail;
+        if (key.length < suffix.length || key.substring(key.length - suffix.length) !== suffix) {
+          key = key + suffix;
+        }
+      }
+    }
+
+    // 占位 / 路由 / 套餐：按渠道隔离
+    var isPlaceholder = has(PLACEHOLDER_KEYS, key) || key === 'auto' || key === 'default';
+    if (!isPlaceholder) {
+      var segs = key.split('-');
+      for (var i = 0; i < segs.length; i++) {
+        if (segs[i] === 'auto' || segs[i] === 'router') { isPlaceholder = true; break; }
+      }
+    }
+    if (isPlaceholder && vendor) return key + '@' + vendor;
+    return key;
+  }
+
+  normalizeModelKey.vendorOf = vendorOf;
+  return normalizeModelKey;
+
+})();
+
+/* ---------------------------------------------------------------------------
+ * 2) groupModelsForUi(rows, options) -> { channels, byModel }
+ *    rows: [{ provider, id, name, cost, free, until, status, checked }]
+ *    options: {
+ *      providerTitles: { 'qoder-cn': 'Qoder CN', ... },
+ *      crossChannelMin: 2          // byModel 只留跨 >= N 个通道的 key
+ *    }
+ * ------------------------------------------------------------------------ */
+var groupModelsForUi = (function () {
+  'use strict';
+
+  var vendorOfFn = normalizeModelKey.vendorOf;
+  var normalizeFn = normalizeModelKey;
+
+  function isNil(v) {
+    return v === null || v === undefined || (typeof v === 'number' && isNaN(v));
+  }
+
+  // cost 升序，null/未知排最后
+  function cmpCost(a, b) {
+    var an = isNil(a), bn = isNil(b);
+    if (an && bn) return 0;
+    if (an) return 1;
+    if (bn) return -1;
+    return a - b;
+  }
+
+  function cmpStr(a, b) {
+    if (a === b) return 0;
+    return a < b ? -1 : 1;
+  }
+
+  function minMax(costs) {
+    var lo = null, hi = null;
+    for (var i = 0; i < costs.length; i++) {
+      var c = costs[i];
+      if (isNil(c)) continue;
+      if (lo === null || c < lo) lo = c;
+      if (hi === null || c > hi) hi = c;
+    }
+    return { min: lo, max: hi };
+  }
+
+  function tally(nodes) {
+    var totalCount = 0, totalChecked = 0, costs = [];
+    for (var i = 0; i < nodes.length; i++) {
+      totalCount += nodes[i].totalCount;
+      totalChecked += nodes[i].totalChecked;
+      if (!isNil(nodes[i].costMin)) costs.push(nodes[i].costMin);
+      if (!isNil(nodes[i].costMax)) costs.push(nodes[i].costMax);
+    }
+    var mm = minMax(costs);
+    return { totalCount: totalCount, totalChecked: totalChecked, costMin: mm.min, costMax: mm.max };
+  }
+
+  function byKeyThenCost(a, b) {
+    var c = cmpCost(a.costMin, b.costMin);
+    if (c !== 0) return c;
+    c = cmpCost(a.costMax, b.costMax);
+    if (c !== 0) return c;
+    return cmpStr(a.key, b.key);
+  }
+
+  function groupModelsForUi(rows, options) {
+    var opts = options || {};
+    var titles = opts.providerTitles || {};
+    var minChannels = typeof opts.crossChannelMin === 'number' ? opts.crossChannelMin : 2;
+    var list = Array.isArray(rows) ? rows : [];
+
+    // ---- 1) 规范化 + 按 ref 去重（同一 ref 只留第一条） ----
+    var seenRef = {};
+    var items = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r) continue;
+      var provider = r.provider === null || r.provider === undefined ? '' : String(r.provider);
+      var id = r.id === null || r.id === undefined ? '' : String(r.id);
+      var ref = r.ref ? String(r.ref) : provider + '/' + id;
+      if (hasOwn(seenRef, ref)) continue;
+      seenRef[ref] = 1;
+
+      var label = r.name ? String(r.name) : id;
+      var modelKey = normalizeFn(provider, id, r.name);
+
+      items.push({
+        ref: ref,
+        provider: provider,
+        id: id,
+        label: label,
+        cost: isNil(r.cost) ? null : Number(r.cost),
+        checked: !!r.checked,
+        until: r.until === undefined ? 0 : r.until,
+        status: r.status === undefined ? '' : r.status,
+        modelKey: modelKey,
+        vendor: vendorOfFn(modelKey, label)
+      });
+    }
+
+    // ---- 2) 通道 -> 厂商 -> 模型 ----
+    var channelMap = {};
+    var channelOrder = [];
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j];
+      var ch = channelMap[it.provider];
+      if (!ch) {
+        ch = { key: it.provider, models: [], vendorMap: {}, vendorOrder: [] };
+        channelMap[it.provider] = ch;
+        channelOrder.push(it.provider);
+      }
+      ch.models.push(it);
+      var vn = it.vendor;
+      if (!ch.vendorMap[vn]) {
+        ch.vendorMap[vn] = { key: vn, models: [] };
+        ch.vendorOrder.push(vn);
+      }
+      ch.vendorMap[vn].models.push(it);
+    }
+
+    // ---- 3) 模型排序：cost 升序（null 最后），同 cost 按 label 字典序 ----
+    function sortModels(arr) {
+      arr.sort(function (a, b) {
+        var c = cmpCost(a.cost, b.cost);
+        if (c !== 0) return c;
+        c = cmpStr(String(a.label).toLowerCase(), String(b.label).toLowerCase());
+        if (c !== 0) return c;
+        return cmpStr(a.ref, b.ref);
+      });
+    }
+
+    function toModelNode(it) {
+      return {
+        ref: it.ref,
+        provider: it.provider,
+        id: it.id,
+        label: it.label,
+        cost: it.cost,
+        checked: it.checked,
+        until: it.until,
+        status: it.status,
+        modelKey: it.modelKey
+      };
+    }
+
+    var channels = [];
+    for (var ci = 0; ci < channelOrder.length; ci++) {
+      var chLike = channelMap[channelOrder[ci]];
+      var vendors = [];
+      for (var vi = 0; vi < chLike.vendorOrder.length; vi++) {
+        var vn2 = chLike.vendorOrder[vi];
+        var vgrp = chLike.vendorMap[vn2];
+        sortModels(vgrp.models);
+
+        var vCosts = [], vChecked = 0;
+        var vModels = [];
+        for (var mi = 0; mi < vgrp.models.length; mi++) {
+          var m = toModelNode(vgrp.models[mi]);
+          if (m.checked) vChecked++;
+          vCosts.push(m.cost);
+          vModels.push(m);
+        }
+        var vmm = minMax(vCosts);
+        vendors.push({
+          key: vgrp.key,
+          title: vgrp.key,
+          totalChecked: vChecked,
+          totalCount: vModels.length,
+          costMin: vmm.min,
+          costMax: vmm.max,
+          models: vModels
+        });
+      }
+      vendors.sort(byKeyThenCost);
+
+      var vt = tally(vendors);
+      channels.push({
+        key: chLike.key,
+        title: titles[chLike.key] || chLike.key,
+        totalChecked: vt.totalChecked,
+        totalCount: vt.totalCount,
+        costMin: vt.costMin,
+        costMax: vt.costMax,
+        vendors: vendors
+      });
+    }
+    channels.sort(byKeyThenCost);
+
+    // ---- 4) byModel：只留跨 >= minChannels 个通道的 key ----
+    var byModelMap = {};
+    var byModelOrder = [];
+    for (var k = 0; k < items.length; k++) {
+      var itk = items[k];
+      var bm = byModelMap[itk.modelKey];
+      if (!bm) {
+        bm = { modelKey: itk.modelKey, label: itk.label, count: 0, channels: [], refs: [], checkedCount: 0, _chSeen: {} };
+        byModelMap[itk.modelKey] = bm;
+        byModelOrder.push(itk.modelKey);
+      }
+      bm.count++;
+      if (!hasOwn(bm._chSeen, itk.provider)) {
+        bm._chSeen[itk.provider] = 1;
+        bm.channels.push(itk.provider);
+      }
+      bm.refs.push(itk.ref);
+      if (itk.checked) bm.checkedCount++;
+    }
+
+    var byModel = [];
+    for (var bi = 0; bi < byModelOrder.length; bi++) {
+      var g = byModelMap[byModelOrder[bi]];
+      if (g.channels.length < minChannels) continue;
+      byModel.push({
+        modelKey: g.modelKey,
+        label: g.label,
+        count: g.count,
+        channels: g.channels,
+        refs: g.refs,
+        checkedCount: g.checkedCount
+      });
+    }
+    byModel.sort(function (a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      var d = b.channels.length - a.channels.length;
+      if (d !== 0) return d;
+      return cmpStr(a.modelKey, b.modelKey);
+    });
+
+    return { channels: channels, byModel: byModel };
+  }
+
+  function hasOwn(obj, k) {
+    return Object.prototype.hasOwnProperty.call(obj, k);
+  }
+
+  groupModelsForUi.vendorOf = vendorOfFn;
+  groupModelsForUi.normalizeModelKey = normalizeFn;
+  return groupModelsForUi;
+
+})();
+
+
+  // ---------------------------------------------------------------------------
   // 工厂
   // ---------------------------------------------------------------------------
 
@@ -1299,7 +1817,7 @@
         }),
         h('div', Object.assign({}, theme.header), h('span', Object.assign({}, theme.title), '免费模型总览 · 渲染异常')),
         h('div', Object.assign({}, theme.note, { color: 'var(--dsw-alias-label-primary, inherit)' }), message),
-        h('div', Object.assign({}, theme.note), '这是本地插件的兜底卡片。请把上面的错误文本反馈给插件维护者；其他设置页不受影响。'),
+        h('div', Object.assign({}, theme.note), '上面是本次渲染的原始错误信息，其他设置页不受影响。'),
       )
     }
 
@@ -3058,101 +3576,88 @@
     }
 
     /**
-     * 模型总览里 ↑↓ 小按钮的样式（跟随主题，尺寸略小）。
-     * @param {boolean} disabled 是否禁用。
-     * @param {object} theme 主题 token。
-     * @returns {object} 样式对象。
-     */
-    function moveButtonStyle(disabled, theme) {
-      const base = actionButtonStyle(disabled, theme)
-      return Object.assign({}, base, {
-        fontSize: '11px',
-        lineHeight: '14px',
-        padding: '0 6px',
-        opacity: disabled ? 0.4 : 1,
-      })
-    }
-
-    /**
-     * 把「各来源发现到的模型」摊平成统一的行（**每个来源一行，不合并同名模型**）。
+     * 把候选快照与发现结果合并成统一的行。
      *
-     * 数据来自两处，缺一不可：
-     * - `discovery`：页面自己对各厂商 `discoverModels()` 的结果 → 有哪些模型；
-     * - `candidates`：宿主发布的候选快照 → 倍率、额度恢复时间、是否在轮换池里。
-     *   没在快照里的模型（例如 `freeOnly` 挡掉的付费模型）倍率显示「—」，
-     *   这是诚实的：客户端不知道它的倍率，就不猜。
+     * 两个来源，优先级不同：
+     * - `candidates`：宿主建池时发布的快照。它覆盖**全部真实通道**，并且带倍率
+     *   （`cost`）——这是页面上唯一能按费率排序的依据，所以它是行的主来源。
+     * - `discovery`：页面自己调 `discoverModels()` 的结果。只有少数厂商注册了发现
+     *   接口，所以它只用来**补漏**（例如被 `freeOnly` 挡掉、不在池里的付费模型）。
+     *   补进来的行没有倍率，倍率列显示「—」，客户端不猜自己没有依据的数字。
      *
-     * 排序：先按用户自定义优先级（`priority` 里的在前），其余保持厂商声明顺序。
+     * 行按 `provider/model` 去重，候选在前，因此同一个模型永远取到带倍率的那一条。
      * @param {object} props 数据。
      * @returns {any[]} 行数组。
      */
     function modelRowsOf(props) {
-      const vendors = Array.isArray(props.vendors) ? props.vendors : []
       const candidates = Array.isArray(props.candidates) ? props.candidates : []
+      const vendors = Array.isArray(props.vendors) ? props.vendors : []
       const excluded = Array.isArray(props.excluded) ? props.excluded : []
-      const priority = Array.isArray(props.priority) ? props.priority : []
       const blocked = {}
       for (let index = 0; index < excluded.length; index += 1) blocked[excluded[index]] = true
-      const rankOf = {}
-      for (let index = 0; index < priority.length; index += 1) {
-        if (rankOf[priority[index]] === undefined) rankOf[priority[index]] = index
+
+      const rows = []
+      const seen = {}
+      const push = function (provider, id, label, cost, until, status, declaredRef) {
+        if (provider === '' || id === '') return
+        // ref 以宿主声明的为准：kilo 的 model id 自己就带 `/`（`recursive/flint-v1.1:free`），
+        // 自己拼虽然也能拼对，但宿主的 ref 才是 excludeModels 认的那个字符串。
+        const ref = typeof declaredRef === 'string' && declaredRef !== '' ? declaredRef : provider + '/' + id
+        if (seen[ref] === true) return
+        seen[ref] = true
+        rows.push({
+          ref: ref,
+          provider: provider,
+          id: id,
+          label: label === '' ? id : label,
+          cost: typeof cost === 'number' && isFinite(cost) ? cost : null,
+          checked: blocked[ref] !== true,
+          until: typeof until === 'number' && until > 0 ? until : 0,
+          status: typeof status === 'string' ? status : '',
+        })
       }
-      const byRef = {}
+
       for (let index = 0; index < candidates.length; index += 1) {
         const entry = candidates[index]
         if (entry === null || typeof entry !== 'object') continue
-        if (typeof entry.ref === 'string' && entry.ref !== '') byRef[entry.ref] = entry
+        const provider = typeof entry.provider === 'string' ? entry.provider : ''
+        let id = typeof entry.model === 'string' ? entry.model : ''
+        if (id === '' && typeof entry.ref === 'string' && entry.ref.indexOf('/') > 0) {
+          id = entry.ref.slice(entry.ref.indexOf('/') + 1)
+        }
+        const label = typeof entry.name === 'string' && entry.name !== '' ? entry.name : id
+        push(provider, id, label, entry.cost, entry.until, entry.status, entry.ref)
       }
 
-      const rows = []
-      for (let vendorIndex = 0; vendorIndex < vendors.length; vendorIndex += 1) {
-        const vendor = vendors[vendorIndex]
+      for (let v = 0; v < vendors.length; v += 1) {
+        const vendor = vendors[v]
         const resolved = typeof props.resolveVendor === 'function'
           ? props.resolveVendor(vendor, props.configurable, props.namespaces)
-          : { providerId: vendor.key }
-        const provider = resolved !== null && typeof resolved === 'object'
+          : undefined
+        const provider = resolved !== null && resolved !== undefined
           && typeof resolved.providerId === 'string' && resolved.providerId !== ''
           ? resolved.providerId
-          : vendor.key
+          : providerIdOf(vendor)
         const found = props.discovery === null || typeof props.discovery !== 'object'
           ? undefined
           : props.discovery[vendor.key]
-        const models = found !== null && typeof found === 'object' && Array.isArray(found.models) ? found.models : []
-        for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
-          const model = models[modelIndex]
+        const models = found !== null && found !== undefined && Array.isArray(found.models) ? found.models : []
+        for (let m = 0; m < models.length; m += 1) {
+          const model = models[m]
           if (model === null || typeof model !== 'object') continue
           const id = typeof model.id === 'string' && model.id !== ''
             ? model.id
             : (typeof model.name === 'string' ? model.name : '')
-          if (id === '') continue
-          const ref = provider + '/' + id
-          const hit = byRef[ref]
-          rows.push({
-            ref: ref,
-            provider: provider,
-            model: id,
-            source: vendorLabelOf(provider),
-            cost: hit !== undefined && typeof hit.cost === 'number' ? hit.cost : null,
-            until: hit !== undefined && typeof hit.until === 'number' && hit.until > 0 ? hit.until : 0,
-            status: hit !== undefined && typeof hit.status === 'string' ? hit.status : '',
-            checked: blocked[ref] !== true,
-            rank: rankOf[ref] === undefined ? -1 : rankOf[ref],
-            order: rows.length,
-          })
+          const label = typeof model.name === 'string' && model.name !== '' ? model.name : id
+          push(provider, id, label, model.cost, 0, '', '')
         }
       }
 
-      rows.sort(function (left, right) {
-        if (left.rank !== right.rank) {
-          // 没排优先级的（rank -1）一律排在后面，其余按给定顺序。
-          if (left.rank < 0) return 1
-          if (right.rank < 0) return -1
-          return left.rank - right.rank
-        }
-        return left.order - right.order
-      })
       return rows
     }
+
+    /** 「全部收起」的总开关键；具体分组 id 由页面数据决定，这里只需要一个哨兵。 */
+    const FOLD_ALL = '__all__'
 
     /** 把恢复时间格式化成 `MM-DD HH:mm`。 */
     function formatUntil(epochMs) {
@@ -3162,139 +3667,621 @@
     }
 
     /**
-     * 模型总览表：一个界面里看全所有来源的同厂商模型。
+     * 通道 / 厂商的展示名：`provider`（真实 id）→ 人话。
+     * @param {any[]} vendors `VENDORS`。
+     * @returns {object} 映射表。
+     */
+    function providerTitlesOf(vendors) {
+      const titles = {}
+      const list = Array.isArray(vendors) ? vendors : []
+      for (let index = 0; index < list.length; index += 1) {
+        const vendor = list[index]
+        if (vendor === null || typeof vendor !== 'object') continue
+        if (typeof vendor.title !== 'string' || vendor.title === '') continue
+        if (typeof vendor.key === 'string' && vendor.key !== '') titles[vendor.key] = vendor.title
+        if (typeof vendor.providerId === 'string' && vendor.providerId !== '') titles[vendor.providerId] = vendor.title
+        const regions = Array.isArray(vendor.regions) ? vendor.regions : []
+        for (let r = 0; r < regions.length; r += 1) {
+          const region = regions[r]
+          if (region === null || typeof region !== 'object') continue
+          if (typeof region.id !== 'string' || region.id === '') continue
+          titles[region.id] = vendor.title + (typeof region.label === 'string' ? ' · ' + region.label : '')
+        }
+      }
+      return titles
+    }
+
+    /**
+     * 把行摊成三套视图需要的结构。
      *
-     * 行内动作只有三种（有意收敛）：勾选是否参与 All Auto、看额度与恢复时间、
-     * ↑↓ 调优先级。**不做**自定义倍率、**不做**写回厂商配置——前者客户端没有
-     * 可靠依据（倍率推断在宿主），后者会覆盖用户在厂商自己页面里的设置。
-     * @param {object} props 表格数据。
+     * `groupModelsForUi` 只给「按通道」与「跨渠道同款」。这里再补一套「按厂商」：
+     * 同一个厂商在不同通道下的模型并到一组，组内仍按费率升序。
+     * @param {any[]} rows 行。
+     * @param {object} titles 通道展示名。
+     * @returns {{channels: any[], byModel: any[], byVendor: any[]}} 分组结果。
+     */
+    function modelViewsOf(rows, titles) {
+      const list = Array.isArray(rows) ? rows : []
+      // groupModelsForUi 认 `name` 作展示名，本页内部叫 `label`，这里翻一次。
+      const shaped = []
+      for (let index = 0; index < list.length; index += 1) {
+        const row = list[index]
+        shaped.push({
+          ref: row.ref,
+          provider: row.provider,
+          id: row.id,
+          name: row.label,
+          cost: row.cost,
+          checked: row.checked,
+          until: row.until,
+          status: row.status,
+        })
+      }
+      const grouped = groupModelsForUi(shaped, { providerTitles: titles, crossChannelMin: 2 })
+
+      const byRef = {}
+      for (let index = 0; index < list.length; index += 1) byRef[list[index].ref] = list[index]
+
+      const decorate = function (model) {
+        const row = byRef[model.ref]
+        return {
+          ref: model.ref,
+          provider: model.provider,
+          id: model.id,
+          label: model.label,
+          cost: model.cost,
+          checked: model.checked,
+          until: row === undefined ? 0 : row.until,
+          status: row === undefined ? '' : row.status,
+          channel: titles[model.provider] === undefined ? model.provider : titles[model.provider],
+          modelKey: model.modelKey,
+        }
+      }
+
+      const channels = []
+      const vendorMap = {}
+      const vendorOrder = []
+      for (let c = 0; c < grouped.channels.length; c += 1) {
+        const channel = grouped.channels[c]
+        const vendors = []
+        for (let v = 0; v < channel.vendors.length; v += 1) {
+          const group = channel.vendors[v]
+          const models = []
+          for (let m = 0; m < group.models.length; m += 1) models.push(decorate(group.models[m]))
+          vendors.push({
+            key: group.key,
+            title: group.title,
+            totalChecked: group.totalChecked,
+            totalCount: group.totalCount,
+            costMin: group.costMin,
+            costMax: group.costMax,
+            models: models,
+          })
+          const bucketKey = group.key
+          if (vendorMap[bucketKey] === undefined) {
+            vendorMap[bucketKey] = { key: bucketKey, title: group.title, models: [], channels: [] }
+            vendorOrder.push(bucketKey)
+          }
+          const bucket = vendorMap[bucketKey]
+          if (bucket.channels.indexOf(channel.title) < 0) bucket.channels.push(channel.title)
+          for (let m = 0; m < models.length; m += 1) bucket.models.push(models[m])
+        }
+        channels.push({
+          key: channel.key,
+          title: channel.title,
+          totalChecked: channel.totalChecked,
+          totalCount: channel.totalCount,
+          costMin: channel.costMin,
+          costMax: channel.costMax,
+          vendors: vendors,
+        })
+      }
+
+      const byVendor = []
+      for (let index = 0; index < vendorOrder.length; index += 1) {
+        const bucket = vendorMap[vendorOrder[index]]
+        // `default` / `auto` / `efficient` 这类占位与套餐型 key 归一后会带上
+        // `@通道` 后缀（见 normalizeModelKey 的 R6）。它们不是模型厂商，
+        // 直接印出来是生 id，这里统一收到「未标注厂商」一组里。
+        if (bucket.key.indexOf('@') > 0) bucket.title = '未标注厂商'
+        bucket.models.sort(function (left, right) {
+          const lc = left.cost === null ? Number.POSITIVE_INFINITY : left.cost
+          const rc = right.cost === null ? Number.POSITIVE_INFINITY : right.cost
+          if (lc !== rc) return lc - rc
+          return String(left.label).localeCompare(String(right.label))
+        })
+        let checked = 0
+        let lo = null
+        let hi = null
+        for (let m = 0; m < bucket.models.length; m += 1) {
+          const model = bucket.models[m]
+          if (model.checked) checked += 1
+          if (model.cost !== null) {
+            if (lo === null || model.cost < lo) lo = model.cost
+            if (hi === null || model.cost > hi) hi = model.cost
+          }
+        }
+        byVendor.push({
+          key: bucket.key,
+          title: bucket.title,
+          channels: bucket.channels,
+          models: bucket.models,
+          totalChecked: checked,
+          totalCount: bucket.models.length,
+          costMin: lo,
+          costMax: hi,
+        })
+      }
+      byVendor.sort(function (left, right) {
+        const lc = left.costMin === null ? Number.POSITIVE_INFINITY : left.costMin
+        const rc = right.costMin === null ? Number.POSITIVE_INFINITY : right.costMin
+        if (lc !== rc) return lc - rc
+        return left.title.localeCompare(right.title)
+      })
+
+      return { channels: channels, byModel: grouped.byModel, byVendor: byVendor }
+    }
+
+    /**
+     * 模型总览：三套视图（按通道 / 按厂商 / 按费率）+ 分组一键开关 + 跨渠道同款开关。
+     *
+     * 三条设计约束，都是被用户明确要求过的：
+     * 1. **费率从低到高严格排序**，倍率未知的排最后（不猜、不插队）。
+     * 2. **分组可折叠**，默认只展开第一组——100 多条行摊平了根本翻不动。
+     * 3. 每一次勾选都写成 `excludeModels` 的增量，**不写回厂商配置**：倍率推断在宿主，
+     *    客户端只表达「参不参与轮换」。
+     * @param {object} props 视图数据。
      * @returns {any} React 元素。
      */
-    function ModelTable(props) {
+    function ModelOverview(props) {
       const t = props.t
       const theme = props.theme === undefined || props.theme === null ? themeOf(STYLE_MIUIX) : props.theme
       const rows = Array.isArray(props.rows) ? props.rows : []
       const busy = props.busy === true
-      const onToggle = typeof props.onToggle === 'function' ? props.onToggle : undefined
-      const onMove = typeof props.onMove === 'function' ? props.onMove : undefined
-      const grid = {
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr) 62px minmax(0, 1.3fr) 52px 64px',
-        gap: '6px',
-        alignItems: 'center',
+      const view = props.view === 'vendor' || props.view === 'cost' ? props.view : 'channel'
+      const onView = typeof props.onView === 'function' ? props.onView : undefined
+      const onRefs = typeof props.onRefs === 'function' ? props.onRefs : undefined
+      const collapsed = props.collapsed !== null && typeof props.collapsed === 'object' ? props.collapsed : {}
+      const onCollapse = typeof props.onCollapse === 'function' ? props.onCollapse : undefined
+
+      const titles = providerTitlesOf(VENDORS)
+      const views = modelViewsOf(rows, titles)
+      const shown = rows.length
+      const active = rows.filter(function (row) { return row.checked }).length
+
+      const isCollapsed = function (id) {
+        if (collapsed[id] === true) return true
+        if (collapsed[id] === false) return false
+        return collapsed[FOLD_ALL] === true
+      }
+      const toggleCollapse = function (id) {
+        if (onCollapse === undefined) return
+        onCollapse(id, isCollapsed(id) !== true)
       }
 
-      const head = h(
-        'div',
-        {
-          key: 'head',
-          style: Object.assign({}, grid, {
-            position: 'sticky',
-            top: 0,
-            padding: '2px 0',
-            // 粘性表头必须和卡片同色，否则深色主题下会在卡片上压出一条色带。
-            background: 'var(--dsw-alias-bg-layer-1, transparent)',
-            fontSize: '11px',
-            color: 'var(--dsw-alias-label-tertiary, inherit)',
-          }),
-        },
-        h('span', { key: 'c1' }, t('colModel')),
-        h('span', { key: 'c2' }, t('colSource')),
-        h('span', { key: 'c3' }, t('colCost')),
-        h('span', { key: 'c4' }, t('colQuota')),
-        h('span', { key: 'c5' }, t('colRotate')),
-        h('span', { key: 'c6' }, t('colPriority')),
-      )
+      const rateText = function (lo, hi) {
+        if (lo === null && hi === null) return '—'
+        if (lo !== null && hi !== null && lo === hi) return costLabelOf({ cost: lo }, t('allAutoFree'))
+        const left = lo === null ? '?' : costLabelOf({ cost: lo }, t('allAutoFree'))
+        const right = hi === null ? '?' : costLabelOf({ cost: hi }, t('allAutoFree'))
+        return left + ' – ' + right
+      }
 
-      const body = rows.map(function (row, index) {
-        const inputId = 'model-overview-' + row.ref.replace(/[^A-Za-z0-9._-]+/g, '-')
-        const moveId = 'model-prio-' + row.ref.replace(/[^A-Za-z0-9._-]+/g, '-')
-        const quota = row.until > 0
-          ? (row.status === '403' ? t('quotaRegion') : t('quotaUntil')).replace('{0}', formatUntil(row.until))
+      const rowStyle = {
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr) 92px 104px 44px',
+        gap: '6px',
+        alignItems: 'center',
+        padding: '3px 0 3px 8px',
+        borderTop: '1px solid var(--dsw-alias-border-l3, #8881)',
+        fontSize: '12px',
+      }
+
+      const modelRow = function (model, extra) {
+        const quota = model.until > 0
+          ? (model.status === '403' ? t('quotaRegion') : t('quotaUntil')).replace('{0}', formatUntil(model.until))
           : t('quotaNone')
-        const quotaColor = row.until > 0 ? warn : muted
-        const moveUp = onMove === undefined ? undefined : h(
-          'button',
-          {
-            key: 'up',
-            type: 'button',
-            id: moveId + '-up',
-            disabled: busy || index === 0,
-            style: moveButtonStyle(busy || index === 0, props.theme),
-            onClick: function () { onMove(row.ref, -1) },
-          },
-          t('moveUp'),
-        )
-        const moveDown = onMove === undefined ? undefined : h(
-          'button',
-          {
-            key: 'down',
-            type: 'button',
-            id: moveId + '-down',
-            disabled: busy || index === rows.length - 1,
-            style: moveButtonStyle(busy || index === rows.length - 1, props.theme),
-            onClick: function () { onMove(row.ref, 1) },
-          },
-          t('moveDown'),
-        )
-        return h(
-          'div',
-          {
-            key: row.ref,
-            style: Object.assign({}, grid, {
-              padding: '3px 0',
-              borderTop: '1px solid var(--dsw-alias-border-l3, #8881)',
-              fontSize: '12px',
-            }),
-          },
+        const inputId = 'model-overview-' + model.ref.replace(/[^A-Za-z0-9._-]+/g, '-')
+        return h('div', { key: model.ref + ':' + extra, style: rowStyle },
           h('span', {
-            key: 'model',
-            title: row.ref,
+            key: 'label',
+            title: model.ref,
             style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-          }, row.model),
+          }, [
+            h('span', { key: 'name' }, model.label),
+            extra === '' ? null : h('span', {
+              key: 'ch',
+              style: { marginLeft: '6px', fontSize: '11px', color: muted },
+            }, extra),
+          ]),
           h('span', {
-            key: 'source',
-            style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--dsw-alias-label-secondary, inherit)' },
-          }, row.source),
+            key: 'rate',
+            style: { color: model.cost === 0 ? ok : muted },
+          }, model.cost === null ? '—' : costLabelOf({ cost: model.cost }, t('allAutoFree'))),
           h('span', {
-            key: 'cost',
-            style: { color: row.cost === 0 ? ok : muted },
-          }, row.cost === null ? '—' : costLabelOf({ cost: row.cost }, t('allAutoFree'))),
-          h('span', { key: 'quota', style: { color: quotaColor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, quota),
-          h(
-            'span',
-            { key: 'rotate', style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+            key: 'quota',
+            style: { color: model.until > 0 ? warn : muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+          }, quota),
+          h('span', { key: 'toggle', style: { display: 'inline-flex', justifyContent: 'flex-end' } },
             h('input', {
               key: 'cb',
               type: 'checkbox',
               id: inputId,
-              checked: row.checked,
-              disabled: busy || onToggle === undefined,
-              onChange: function () { onToggle(row.ref) },
+              checked: model.checked,
+              disabled: busy || onRefs === undefined,
+              onChange: function () { onRefs([model.ref], model.checked !== true) },
               style: { margin: 0, cursor: busy ? 'default' : 'pointer' },
-            }),
-            h('label', {
-              key: 'lb',
-              htmlFor: inputId,
-              style: { fontSize: '11px', cursor: busy ? 'default' : 'pointer' },
-            }, row.checked ? t('rotateOn') : t('rotateOff')),
-          ),
-          h('span', { key: 'prio', style: { display: 'inline-flex', gap: '4px' } }, moveUp, moveDown),
-        )
-      })
-
-      if (rows.length === 0) {
-        return h('p', {
-          style: { margin: '8px 0 0 0', fontSize: '11px', lineHeight: '17px', color: muted },
-        }, t('modelTableEmpty'))
+            })))
       }
 
-      return h(
-        'div',
-        { style: { margin: '10px 0 0 0' } },
-        head,
-        h('div', { key: 'body' }, body),
-      )
+      // 分组头：标题 + 计数 + 费率区间 + 折叠箭头 + 一键开关。
+      const groupHead = function (id, title, group, subtitle) {
+        const allOn = group.totalCount > 0 && group.totalChecked === group.totalCount
+        const refs = []
+        for (let index = 0; index < group.models.length; index += 1) refs.push(group.models[index].ref)
+        // 没有可作用对象的分组（例如「跨渠道同款」的聚合头）不给批量按钮：
+        // 摆一个点了没反应的按钮比没有更糟。
+        const canBulk = refs.length > 0 && onRefs !== undefined
+        const foldId = 'fold-' + id.replace(/[^A-Za-z0-9._-]+/g, '-')
+        return h('div', {
+          key: 'head:' + id,
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '6px 0 4px 2px',
+            borderTop: '1px solid var(--dsw-alias-border-l3, #8883)',
+            marginTop: '4px',
+          },
+        }, [
+          h('button', {
+            key: 'fold',
+            type: 'button',
+            id: foldId,
+            'aria-expanded': isCollapsed(id) !== true,
+            onClick: function () { toggleCollapse(id) },
+            style: {
+              font: 'inherit',
+              fontSize: '11px',
+              lineHeight: '18px',
+              width: '18px',
+              padding: 0,
+              border: 0,
+              background: 'transparent',
+              color: muted,
+              cursor: 'pointer',
+            },
+          }, isCollapsed(id) === true ? '▸' : '▾'),
+          h('strong', {
+            key: 'title',
+            style: { fontSize: '12px', color: 'var(--dsw-alias-label-primary, inherit)' },
+          }, title),
+          h('span', {
+            key: 'count',
+            style: { fontSize: '11px', color: muted },
+          }, String(group.totalChecked) + '/' + String(group.totalCount)),
+          h('span', {
+            key: 'rate',
+            style: { fontSize: '11px', color: muted },
+          }, rateText(group.costMin, group.costMax)),
+          subtitle === undefined ? null : h('span', {
+            key: 'sub',
+            style: { fontSize: '11px', color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+          }, subtitle),
+          canBulk !== true ? null : h('span', { key: 'bulk', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
+            h('button', {
+              key: 'on',
+              type: 'button',
+              disabled: busy || allOn,
+              style: bulkButtonStyle(busy || allOn, theme),
+              onClick: function () { onRefs(refs, true) },
+            }, t('overviewAllOn')),
+            h('button', {
+              key: 'off',
+              type: 'button',
+              disabled: busy,
+              style: bulkButtonStyle(busy, theme),
+              onClick: function () { onRefs(refs, false) },
+            }, t('overviewAllOff')),
+          ]),
+        ])
+      }
+
+      const segment = function (id, label, on, value) {
+        return h('button', {
+          key: id,
+          type: 'button',
+          id: id,
+          'aria-pressed': on,
+          onClick: function () { if (onView !== undefined) onView(value) },
+          style: {
+            font: 'inherit',
+            fontSize: '11px',
+            lineHeight: '22px',
+            padding: '0 12px',
+            border: 0,
+            cursor: on ? 'default' : 'pointer',
+            background: on ? 'var(--dsw-alias-brand-primary, #3d7eff)' : 'transparent',
+            color: on ? 'var(--dsw-alias-label-primary-inverted, #fff)' : 'var(--dsw-alias-label-secondary, inherit)',
+          },
+        }, label)
+      }
+
+      const switchBar = h('div', {
+        key: 'switch',
+        style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', margin: '2px 0 8px' },
+      }, [
+        h('div', {
+          key: 'segments',
+          style: {
+            display: 'inline-flex',
+            border: '1px solid var(--dsw-alias-border-l3, #8883)',
+            borderRadius: '11px',
+            overflow: 'hidden',
+          },
+        }, [
+          segment('overview-view:channel', t('overviewByChannel'), view === 'channel', 'channel'),
+          segment('overview-view:vendor', t('overviewByVendor'), view === 'vendor', 'vendor'),
+          segment('overview-view:cost', t('overviewByCost'), view === 'cost', 'cost'),
+        ]),
+        h('span', {
+          key: 'stat',
+          style: { fontSize: '11px', color: muted },
+        }, t('overviewStat').replace('{0}', String(active)).replace('{1}', String(shown))),
+        h('span', { key: 'foldAll', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
+          h('button', {
+            key: 'expand',
+            type: 'button',
+            disabled: onCollapse === undefined,
+            style: bulkButtonStyle(onCollapse === undefined, theme),
+            onClick: function () { if (onCollapse !== undefined) onCollapse('', false, true) },
+          }, t('overviewExpandAll')),
+          h('button', {
+            key: 'collapse',
+            type: 'button',
+            disabled: onCollapse === undefined,
+            style: bulkButtonStyle(onCollapse === undefined, theme),
+            onClick: function () { if (onCollapse !== undefined) onCollapse('', true, true) },
+          }, t('overviewCollapseAll')),
+        ]),
+      ])
+
+      if (rows.length === 0) {
+        return h('div', { key: 'overview' },
+          switchBar,
+          h('p', { style: { margin: '8px 0 0 0', fontSize: '11px', lineHeight: '17px', color: muted } }, t('modelTableEmpty')))
+      }
+
+      // ---- 跨渠道同款模型：同一模型在多个通道同时存在时，在这里一次性开关 ----
+      const crossItems = []
+      for (let index = 0; index < views.byModel.length; index += 1) {
+        const group = views.byModel[index]
+        if (group.refs.length < 2) continue
+        const allOn = group.checkedCount === group.refs.length
+        const inputId = 'cross-' + group.modelKey.replace(/[^A-Za-z0-9._-]+/g, '-')
+        const channelNames = []
+        for (let c = 0; c < group.channels.length; c += 1) {
+          const key = group.channels[c]
+          channelNames.push(titles[key] === undefined ? key : titles[key])
+        }
+        crossItems.push(h('div', {
+          key: 'cross:' + group.modelKey,
+          style: {
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) 118px 120px 44px',
+            gap: '6px',
+            alignItems: 'center',
+            padding: '3px 0',
+            fontSize: '12px',
+            borderTop: '1px solid var(--dsw-alias-border-l3, #8881)',
+          },
+        }, [
+          h('span', {
+            key: 'label',
+            title: group.refs.join('\n'),
+            style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+          }, group.label),
+          h('span', { key: 'ch', style: { fontSize: '11px', color: muted } }, String(group.channels.length) + ' ' + t('overviewChannelsUnit')),
+          h('span', {
+            key: 'names',
+            style: { fontSize: '11px', color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+          }, channelNames.join(' / ')),
+          h('span', { key: 'toggle', style: { display: 'inline-flex', justifyContent: 'flex-end' } },
+            h('input', {
+              key: 'cb',
+              type: 'checkbox',
+              id: inputId,
+              checked: allOn,
+              disabled: busy || onRefs === undefined,
+              onChange: function () { onRefs(group.refs, allOn !== true) },
+              style: { margin: 0, cursor: busy ? 'default' : 'pointer' },
+            })),
+        ]))
+      }
+      const crossBlock = crossItems.length === 0 ? null : h('div', {
+        key: 'cross',
+        style: { margin: '0 0 10px 0' },
+      }, [
+        groupHead('cross-channel', t('overviewCrossTitle'), {
+          totalCount: 0,
+          totalChecked: 0,
+          costMin: null,
+          costMax: null,
+          models: [],
+        }, t('overviewCrossCount').replace('{0}', String(crossItems.length))),
+        isCollapsed('cross-channel') === true ? null : h('div', { key: 'crossBody' }, crossItems),
+        isCollapsed('cross-channel') === true ? null : h('p', {
+          key: 'crossHint',
+          style: { margin: '4px 0 0 0', fontSize: '11px', lineHeight: '16px', color: muted },
+        }, t('overviewCrossHint')),
+      ])
+
+      // ---- 按通道 ----
+      const channelBody = []
+      if (view === 'channel') {
+        for (let c = 0; c < views.channels.length; c += 1) {
+          const channel = views.channels[c]
+          const allModels = []
+          for (let v = 0; v < channel.vendors.length; v += 1) {
+            for (let m = 0; m < channel.vendors[v].models.length; m += 1) allModels.push(channel.vendors[v].models[m])
+          }
+          const id = 'ch:' + channel.key
+          channelBody.push(groupHead(id, channel.title, {
+            totalCount: channel.totalCount,
+            totalChecked: channel.totalChecked,
+            costMin: channel.costMin,
+            costMax: channel.costMax,
+            models: allModels,
+          }))
+          if (isCollapsed(id) !== true) {
+            for (let v = 0; v < channel.vendors.length; v += 1) {
+              const group = channel.vendors[v]
+              const vid = 'chvendor:' + channel.key + ':' + group.key
+              // 单厂商通道不重复画一层厂商头，省一层缩进。
+              if (channel.vendors.length > 1) {
+                channelBody.push(groupHead(vid, group.title, group))
+                if (isCollapsed(vid) === true) continue
+              }
+              for (let m = 0; m < group.models.length; m += 1) {
+                channelBody.push(modelRow(group.models[m], ''))
+              }
+            }
+          }
+        }
+      }
+
+      // ---- 按厂商 ----
+      const vendorBody = []
+      if (view === 'vendor') {
+        for (let v = 0; v < views.byVendor.length; v += 1) {
+          const group = views.byVendor[v]
+          const id = 'vd:' + group.key
+          vendorBody.push(groupHead(id, group.title, group, group.channels.join(' / ')))
+          if (isCollapsed(id) === true) continue
+          for (let m = 0; m < group.models.length; m += 1) {
+            vendorBody.push(modelRow(group.models[m], group.models[m].channel))
+          }
+        }
+      }
+
+      // ---- 按费率：一条可滑动的区间，把区间外的模型一次性排除 ----
+      //
+      // 滑条必须按「不同倍率的档位」走，不能按 0..8 整数走：真实倍率是
+      // 0.03 / 0.79 / 1.62 这种两位小数，整数步长会直接把它们抹掉。所以这里
+      // 先取出真实存在的倍率档位，滑条索引的是档位下标，按钮落盘的仍是 ref。
+      const costBody = []
+      if (view === 'cost') {
+        const sorted = rows.slice().sort(function (left, right) {
+          const lc = left.cost === null ? Number.POSITIVE_INFINITY : left.cost
+          const rc = right.cost === null ? Number.POSITIVE_INFINITY : right.cost
+          if (lc !== rc) return lc - rc
+          return String(left.label).localeCompare(String(right.label))
+        })
+        const ladder = []
+        const seenCost = {}
+        for (let index = 0; index < sorted.length; index += 1) {
+          const cost = sorted[index].cost
+          if (cost === null || seenCost[cost] === true) continue
+          seenCost[cost] = true
+          ladder.push(cost)
+        }
+        ladder.sort(function (left, right) { return left - right })
+        const last = ladder.length - 1
+        const clampIndex = function (value) {
+          if (typeof value !== 'number' || !isFinite(value)) return undefined
+          const at = Math.round(value)
+          if (at < 0) return 0
+          if (at > last) return last
+          return at
+        }
+        const floorAt = clampIndex(props.costFloor)
+        const ceilAt = clampIndex(props.costCeil)
+        const loAt = floorAt === undefined ? 0 : floorAt
+        const hiAt = ceilAt === undefined ? (last < 0 ? 0 : last) : ceilAt
+        const lowIndex = Math.min(loAt, hiAt)
+        const highIndex = Math.max(loAt, hiAt)
+        const floor = last < 0 ? 0 : ladder[lowIndex]
+        const ceil = last < 0 ? 0 : ladder[highIndex]
+        const setFloor = typeof props.onCostFloor === 'function' ? props.onCostFloor : undefined
+        const setCeil = typeof props.onCostCeil === 'function' ? props.onCostCeil : undefined
+        const inRange = function (row) {
+          if (row.cost === null) return false
+          return row.cost >= floor - 1e-9 && row.cost <= ceil + 1e-9
+        }
+        const outside = []
+        const inside = []
+        for (let index = 0; index < sorted.length; index += 1) {
+          if (inRange(sorted[index])) inside.push(sorted[index])
+          else outside.push(sorted[index].ref)
+        }
+        const slider = function (id, at, onSet, label) {
+          return h('input', {
+            key: id,
+            type: 'range',
+            min: 0,
+            max: last < 0 ? 0 : last,
+            step: 1,
+            value: at,
+            'aria-label': label,
+            disabled: busy || onSet === undefined || last < 0,
+            onChange: function (event) { if (onSet !== undefined) onSet(Number(event.target.value)) },
+            style: { flex: '1 1 60px', minWidth: 0, accentColor: 'var(--dsw-alias-brand-primary, #3d7eff)' },
+          })
+        }
+        costBody.push(h('div', {
+          key: 'slider',
+          style: { padding: '4px 0 8px' },
+        }, [
+          h('div', {
+            key: 'line',
+            style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: muted },
+          }, [
+            h('span', { key: 'lo', style: { minWidth: '52px' } }, costLabelOf({ cost: floor }, t('allAutoFree'))),
+            slider('r1', lowIndex, setFloor, t('overviewByCost')),
+            slider('r2', highIndex, setCeil, t('overviewByCost')),
+            h('span', { key: 'hi', style: { minWidth: '52px', textAlign: 'right' } }, costLabelOf({ cost: ceil }, t('allAutoFree'))),
+          ]),
+          h('div', {
+            key: 'actions',
+            style: { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' },
+          }, [
+            h('button', {
+              key: 'apply',
+              type: 'button',
+              disabled: busy || onRefs === undefined || outside.length === 0,
+              style: bulkButtonStyle(busy || outside.length === 0, theme),
+              onClick: function () { onRefs(outside, false) },
+            }, t('overviewRangeApply').replace('{0}', String(outside.length))),
+            h('button', {
+              key: 'keep',
+              type: 'button',
+              disabled: busy || onRefs === undefined || inside.length === 0,
+              style: bulkButtonStyle(busy, theme),
+              onClick: function () { onRefs(inside, true) },
+            }, t('overviewRangeKeep').replace('{0}', String(inside.length))),
+            h('span', {
+              key: 'now',
+              style: { fontSize: '11px', color: muted },
+            }, t('overviewRangeNow').replace('{0}', String(active)).replace('{1}', String(shown))),
+          ]),
+          h('p', {
+            key: 'hint',
+            style: { margin: '4px 0 0 0', fontSize: '11px', lineHeight: '16px', color: muted },
+          }, t('overviewRangeHint').replace('{0}', String(ladder.length))),
+        ]))
+        for (let index = 0; index < sorted.length; index += 1) {
+          const row = sorted[index]
+          costBody.push(modelRow(row, titles[row.provider] === undefined ? row.provider : titles[row.provider]))
+        }
+      }
+
+      return h('div', { key: 'overview' }, [
+        switchBar,
+        crossBlock,
+        view === 'channel' ? h('div', { key: 'channels' }, channelBody) : null,
+        view === 'vendor' ? h('div', { key: 'vendors' }, vendorBody) : null,
+        view === 'cost' ? h('div', { key: 'costs' }, costBody) : null,
+      ])
     }
 
     /**
@@ -3322,7 +4309,6 @@
       const total = props.total
       const candidates = Array.isArray(props.candidates) ? props.candidates : []
       const excluded = Array.isArray(props.excluded) ? props.excluded : []
-      const onToggle = typeof props.onToggle === 'function' ? props.onToggle : undefined
       const onBulk = typeof props.onBulk === 'function' ? props.onBulk : undefined
       const proxiedOnly = props.proxiedOnly !== false
       const onProxiedOnly = typeof props.onProxiedOnly === 'function' ? props.onProxiedOnly : undefined
@@ -3443,64 +4429,39 @@
             key: 'modelsHint',
             style: { margin: '0 0 6px 0', fontSize: '11px', lineHeight: '17px', color: muted },
           }, t('allAutoModelsHint')),
+          // 逐条清单已经搬到「模型总览」里（那里有分组、折叠、费率排序与一键开关）。
+          // 这里只留一份按通道的计数摘要：同一份数据在页面上出现两次，
+          // 既拉长页面，也容易让人以为两处勾选互不相干。
           h(
             'div',
-            { key: 'groups', style: { display: 'grid', gap: '6px' } },
+            { key: 'groups', style: { display: 'grid', gap: '2px' } },
             groups.map(function (group) {
-              return h(
-                'div',
-                { key: group.provider, style: { display: 'grid', gap: '2px' } },
-                h('div', {
-                  key: 'label',
-                  style: { fontSize: '11px', color: 'var(--dsw-alias-label-tertiary, inherit)' },
-                }, group.label),
-                h(
-                  'div',
-                  { key: 'items', style: { display: 'grid', gap: '2px' } },
-                  group.items.map(function (item) {
-                    const inputId = 'all-auto-model-' + item.ref.replace(/[^A-Za-z0-9._-]+/g, '-')
-                    return h(
-                      'div',
-                      {
-                        key: item.ref,
-                        style: { display: 'flex', alignItems: 'center', gap: '6px' },
-                      },
-                      h('input', {
-                        key: 'cb',
-                        type: 'checkbox',
-                        id: inputId,
-                        checked: item.checked,
-                        disabled: busy || onToggle === undefined,
-                        onChange: function () { onToggle(item.ref) },
-                        style: { margin: 0, cursor: busy ? 'default' : 'pointer' },
-                      }),
-                      h('label', {
-                        key: 'lb',
-                        htmlFor: inputId,
-                        title: item.ref,
-                        style: {
-                          fontSize: '12px',
-                          cursor: busy ? 'default' : 'pointer',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        },
-                      }, item.model),
-                      h('span', {
-                        key: 'cost',
-                        style: {
-                          marginLeft: 'auto',
-                          fontSize: '11px',
-                          color: item.cost.indexOf('×0.00') === 0 ? ok : muted,
-                          whiteSpace: 'nowrap',
-                        },
-                      }, item.cost),
-                    )
-                  }),
-                ),
-              )
+              let on = 0
+              for (let index = 0; index < group.items.length; index += 1) {
+                if (group.items[index].checked) on += 1
+              }
+              return h('div', {
+                key: group.provider,
+                style: {
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  padding: '2px 0',
+                },
+              }, [
+                h('span', { key: 'label', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, group.label),
+                h('span', {
+                  key: 'count',
+                  style: { marginLeft: 'auto', fontSize: '11px', color: muted },
+                }, String(on) + '/' + String(group.items.length)),
+              ])
             }),
           ),
+          h('p', {
+            key: 'pointer',
+            style: { margin: '6px 0 0 0', fontSize: '11px', lineHeight: '17px', color: muted },
+          }, t('allAutoGoOverview')),
         )
 
       return h(
@@ -3656,10 +4617,9 @@
       const excludePair = react.useState(null)
       const excludeLocal = excludePair[0]
       const setExcludeLocal = excludePair[1]
-      // 自定义优先级同理：`null` = 以宿主视图为准。
-      const priorityPair = react.useState(null)
-      const priorityLocal = priorityPair[0]
-      const setPriorityLocal = priorityPair[1]
+      // 自定义优先级不再有界面写入口：改版后组内严格按费率升序，手动 ↑↓ 会与
+      // 「严格从低到高」直接冲突。宿主侧的 `priority` 仍照旧生效（用户可在别处
+      // 配置），本页只读不写，因此这里不再持有本地覆盖状态。
       // 「只轮换反代」开关同理。
       const proxiedOnlyPair = react.useState(null)
       const proxiedOnlyLocal = proxiedOnlyPair[0]
@@ -3667,13 +4627,29 @@
       const busyPair = react.useState(false)
       const busy = busyPair[0]
       const setBusy = busyPair[1]
+
+      // 模型总览的视图状态：视图模式、分组折叠、费率区间。
+      // 全部只活在本页内存里：它们不改变宿主配置，刷新后回到默认值是可以接受的。
+      const overviewViewPair = react.useState('channel')
+      const overviewView = overviewViewPair[0]
+      const setOverviewView = overviewViewPair[1]
+      // 默认全部收起：100 多行摊平了根本翻不动，这是用户明确要求的第一优先级。
+      const overviewFoldedPair = react.useState({ [FOLD_ALL]: true })
+      const overviewFolded = overviewFoldedPair[0]
+      const setOverviewFolded = overviewFoldedPair[1]
+      // `null` = 还没拖过，按数据的真实上下界显示（不写死 0 / 8）。
+      const costFloorPair = react.useState(null)
+      const costFloor = costFloorPair[0]
+      const setCostFloor = costFloorPair[1]
+      const costCeilPair = react.useState(null)
+      const costCeil = costCeilPair[0]
+      const setCostCeil = costCeilPair[1]
       const saveErrorPair = react.useState(null)
       const saveError = saveErrorPair[0]
       const setSaveError = saveErrorPair[1]
 
       const allAutoView = allAutoViewOf(state.namespaces)
       const excludedNow = excludeLocal === null ? excludedOf(allAutoView) : excludeLocal
-      const priorityNow = priorityLocal === null ? priorityOf(allAutoView) : priorityLocal
       const proxiedOnlyNow = proxiedOnlyLocal === null ? proxiedOnlyOf(allAutoView) : proxiedOnlyLocal
 
       // 写路径需要"跨 await 还能更新"的命名空间快照：`state` 是渲染时的定值，
@@ -3841,48 +4817,60 @@
         })
       }
 
-      /** 保存自定义优先级顺序。 */
-      const savePriority = function (next) {
-        mutateAllAuto('priority', next.slice(), function (value) {
-          setPriorityLocal(value === null || value === undefined ? null : value.slice())
-        })
-      }
       /**
-       * 勾选/取消一个模型。
-       * @param {string} ref `provider/model`。
+       * 一次性把一批 ref 设为选中 / 不选中。
+       *
+       * 分组开关、跨渠道同款、费率区间都走这一个入口：只有**真正需要变**的 ref
+       * 才进 `excludeModels`，所以重复点击、部分已选中的情况都不会把名单写脏。
+       * @param {string[]} refs `provider/model` 列表。
+       * @param {boolean} selected true = 参与轮换。
        * @returns {void}
        */
-      const toggleModel = function (ref) {
+      const setRefsSelected = function (refs, selected) {
         if (busy) return
+        const list = Array.isArray(refs) ? refs : []
+        if (list.length === 0) return
         const current = excludedNow.slice()
-        const at = current.indexOf(ref)
-        if (at >= 0) current.splice(at, 1)
-        else current.push(ref)
+        const index = {}
+        for (let at = 0; at < current.length; at += 1) index[current[at]] = at
+        let changed = false
+        if (selected === true) {
+          for (let at = 0; at < list.length; at += 1) {
+            const ref = list[at]
+            if (index[ref] === undefined) continue
+            current.splice(current.indexOf(ref), 1)
+            changed = true
+          }
+        } else {
+          for (let at = 0; at < list.length; at += 1) {
+            const ref = list[at]
+            if (ref === '' || current.indexOf(ref) >= 0) continue
+            current.push(ref)
+            changed = true
+          }
+        }
+        if (!changed) return
         saveExcluded(current)
       }
 
       /**
-       * 上移 / 下移一个模型的优先级。
-       *
-       * 没在名单里的模型第一次被移动时放到最前（等价于"我要它先上"），这比
-       * 追加到末尾更符合直觉。
-       * @param {string} ref `provider/model`。
-       * @param {number} delta -1 上移 / +1 下移。
+       * 折叠 / 展开一个分组；`all` 为 true 时 id 被忽略，整批收起或展开。
+       * @param {string} id 分组标识。
+       * @param {boolean} folded 目标状态。
+       * @param {boolean=} all 是否作用于全部分组。
        * @returns {void}
        */
-      const moveModel = function (ref, delta) {
-        if (busy) return
-        const current = priorityNow.slice()
-        let at = current.indexOf(ref)
-        if (at < 0) {
-          current.unshift(ref)
-          at = 0
+      const toggleFolded = function (id, folded, all) {
+        if (all === true) {
+          // 「全部收起」只记一个总开关（`FOLD_ALL`），具体有哪些分组由页面数据决定，
+          // 这样新增通道/厂商时不需要在写路径里维护一份 id 清单。
+          setOverviewFolded(folded === true ? { [FOLD_ALL]: true } : {})
+          return
         }
-        const target = at + delta
-        if (target < 0 || target >= current.length) return
-        current.splice(at, 1)
-        current.splice(target, 0, ref)
-        savePriority(current)
+        const next = Object.assign({}, overviewFolded)
+        // 单个分组的状态必须显式落下来，否则「全部收起」之后单独展开一个会失效。
+        next[id] = folded === true
+        setOverviewFolded(next)
       }
 
       /**
@@ -4169,7 +5157,6 @@
         total: declaredChannelCount(),
         candidates: candidatesOf(allAutoView),
         excluded: excludedNow,
-        onToggle: toggleModel,
         onBulk: bulkAll,
         proxiedOnly: proxiedOnlyNow,
         onProxiedOnly: function (next) {
@@ -4181,9 +5168,8 @@
         saveError: saveError === undefined || saveError === null ? undefined : saveError,
       })
 
-      // 模型总览：各来源发现到的模型摊平成一张表（每个来源一行，不合并同名模型）。
-      // 倍率/额度/是否在池里取自宿主发布的候选快照；没在快照里的模型倍率显示「—」，
-      // 客户端不猜自己没有依据的数字。
+      // 模型总览：以宿主发布的候选快照为主来源（它覆盖全部真实通道、并且带倍率），
+      // 发现结果只用来补漏。三套视图、分组开关、费率区间都在 ModelOverview 里。
       const overviewRows = modelRowsOf({
         vendors: VENDORS,
         resolveVendor: resolveVendor,
@@ -4192,20 +5178,26 @@
         discovery: state.discovery,
         candidates: candidatesOf(allAutoView),
         excluded: excludedNow,
-        priority: priorityNow,
       })
       const modelOverview = h(
         'section',
         sectionProps(theme, 'panel-model-overview'),
         h(SectionHeader, { theme: theme, title: t('modelTableTitle'), tag: 'models' }),
-        h(ModelTable, {
-          key: 'table',
+        h(ModelOverview, {
+          key: 'overview',
           t: t,
           theme: theme,
           rows: overviewRows,
           busy: busy,
-          onToggle: toggleModel,
-          onMove: moveModel,
+          view: overviewView,
+          onView: setOverviewView,
+          onRefs: setRefsSelected,
+          collapsed: overviewFolded,
+          onCollapse: toggleFolded,
+          costFloor: costFloor === null ? undefined : costFloor,
+          costCeil: costCeil === null ? undefined : costCeil,
+          onCostFloor: setCostFloor,
+          onCostCeil: setCostCeil,
         }),
         h(SectionNote, { theme: theme }, t('modelTableHint')),
       )
