@@ -285,6 +285,7 @@
     overviewCrossCount: '共 {0} 组，勾选即同时开关它在所有通道里的条目',
     overviewCrossHint: '这些模型在多个通道里是同一个东西。勾上/取消就是一次性把它在每个通道里的条目一起加进或移出轮换。',
     overviewChannelsUnit: '个通道',
+    overviewUnlabeledVendor: '未标注厂商',
     overviewRangeApply: '排除区间外 {0} 个',
     overviewRangeKeep: '只留区间内 {0} 个',
     overviewRangeNow: '当前参与 {0} / 共 {1}',
@@ -466,6 +467,7 @@
     overviewCrossCount: '{0} groups; one checkbox toggles every channel at once',
     overviewCrossHint: 'These are the same model offered on several channels. Ticking or clearing adds or removes all of its channel entries from the rotation at once.',
     overviewChannelsUnit: 'channels',
+    overviewUnlabeledVendor: 'Unlabeled vendor',
     overviewRangeApply: 'Exclude {0} outside',
     overviewRangeKeep: 'Keep only {0} inside',
     overviewRangeNow: 'in {0} / {1}',
@@ -3763,8 +3765,9 @@ var groupModelsForUi = (function () {
      * @param {object} titles 通道展示名。
      * @returns {{channels: any[], byModel: any[], byVendor: any[]}} 分组结果。
      */
-    function modelViewsOf(rows, titles) {
+    function modelViewsOf(rows, titles, unlabeled) {
       const list = Array.isArray(rows) ? rows : []
+      const unlabeledTitle = typeof unlabeled === 'string' && unlabeled !== '' ? unlabeled : 'Unlabeled vendor'
       // groupModelsForUi 认 `name` 作展示名，本页内部叫 `label`，这里翻一次。
       const shaped = []
       for (let index = 0; index < list.length; index += 1) {
@@ -3846,7 +3849,7 @@ var groupModelsForUi = (function () {
         // `default` / `auto` / `efficient` 这类占位与套餐型 key 归一后会带上
         // `@通道` 后缀（见 normalizeModelKey 的 R6）。它们不是模型厂商，
         // 直接印出来是生 id，这里统一收到「未标注厂商」一组里。
-        if (bucket.key.indexOf('@') > 0) bucket.title = '未标注厂商'
+        if (bucket.key.indexOf('@') > 0) bucket.title = unlabeledTitle
         bucket.models.sort(function (left, right) {
           const lc = left.cost === null ? Number.POSITIVE_INFINITY : left.cost
           const rc = right.cost === null ? Number.POSITIVE_INFINITY : right.cost
@@ -3908,7 +3911,7 @@ var groupModelsForUi = (function () {
       const onCollapse = typeof props.onCollapse === 'function' ? props.onCollapse : undefined
 
       const titles = providerTitlesOf(VENDORS)
-      const views = modelViewsOf(rows, titles)
+      const views = modelViewsOf(rows, titles, t('overviewUnlabeledVendor'))
       const shown = rows.length
       const active = rows.filter(function (row) { return row.checked }).length
 
