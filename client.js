@@ -3823,7 +3823,10 @@ var groupModelsForUi = (function () {
             costMax: group.costMax,
             models: models,
           })
-          const bucketKey = group.key
+          // 占位/套餐型 key（`default@cursor`、`auto@qoder` 这类带 `@通道` 后缀的）
+          // 归一后每个通道各有一个 key，但它们并不是模型厂商。全部并到同一个
+          // `__unlabeled__` 桶里，否则「按厂商」视图会出现 5-6 个同名分组。
+          const bucketKey = group.key.indexOf('@') > 0 ? '__unlabeled__' : group.key
           if (vendorMap[bucketKey] === undefined) {
             vendorMap[bucketKey] = { key: bucketKey, title: group.title, models: [], channels: [] }
             vendorOrder.push(bucketKey)
@@ -3849,7 +3852,7 @@ var groupModelsForUi = (function () {
         // `default` / `auto` / `efficient` 这类占位与套餐型 key 归一后会带上
         // `@通道` 后缀（见 normalizeModelKey 的 R6）。它们不是模型厂商，
         // 直接印出来是生 id，这里统一收到「未标注厂商」一组里。
-        if (bucket.key.indexOf('@') > 0) bucket.title = unlabeledTitle
+        if (bucket.key === '__unlabeled__') bucket.title = unlabeledTitle
         bucket.models.sort(function (left, right) {
           const lc = left.cost === null ? Number.POSITIVE_INFINITY : left.cost
           const rc = right.cost === null ? Number.POSITIVE_INFINITY : right.cost
