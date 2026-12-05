@@ -209,7 +209,7 @@
     valueOff: '关',
     disabled: '集中显示已关闭。打开上面的开关即可恢复——它只影响本页，各插件自带的设置入口不受影响。',
     singleEntryTitle: '关于设置入口',
-    singleEntryHint: '免费模型的所有配置、账号、模型总览与额度都集中在本页的其他分组中，不需要切换页面。DSH 的设置侧栏由各插件自行注册，其他插件的设置入口无法通过本插件隐藏或移动；如果仍看到其它入口（例如 Cursor 独立设置页，或「插件」页里的 Kilo / WorkBuddy / Qoder / Cursor / OpenCode 卡片），请到对应页面配置。本页已经内联这些厂商的常用设置。',
+    singleEntryHint: '免费模型的所有配置、账号、模型总览与额度都集中在这一个页面里，不需要切换页面。Kilo / OpenCode / WorkBuddy / Qoder / Cursor 各自注册的设置页入口已从侧栏收敛掉，它们的登录、签到、配置与模型清单都已内联到本页下方各分组。',
     aboutTitle: '关于',
     aboutHint: '本插件与页面设计基于以下开源项目，感谢各位作者的工作。点击可查看项目主页与许可证。',
     aboutProject: '{0} · {1}',
@@ -382,7 +382,7 @@
     valueOff: 'off',
     disabled: 'Aggregation is off. Flip the switch above to restore it — it only affects this page; other plugins keep their own settings entries.',
     singleEntryTitle: 'About settings entries',
-    singleEntryHint: 'All free-model configuration, accounts, the model roster and quota tools live in the other groups on this page; you do not need to switch pages. DSH builds the settings sidebar from each plugin’s own registration, so this plugin cannot hide or move another plugin’s entry. If you still see other entries (for example the standalone Cursor settings page, or the Kilo / WorkBuddy / Qoder / Cursor / OpenCode cards on the Plugins page), use those pages for their remaining options. The common settings are already inlined here.',
+    singleEntryHint: 'All free-model configuration, accounts, the model roster and quota tools live in this single page; you do not need to switch pages. The standalone settings entries registered by Kilo / OpenCode / WorkBuddy / Qoder / Cursor have been collapsed out of the sidebar, and their sign-in, check-in, configuration and model rosters are inlined in the groups below.',
     aboutTitle: 'About',
     aboutHint: 'This plugin and page design are built on the following open-source projects. Thanks to their authors. Click a link for the homepage and license.',
     aboutProject: '{0} · {1}',
@@ -4423,6 +4423,54 @@
               Page,
             )
           })
+
+          // 「只留一个页面」：本插件已把免费模型各厂商（Kilo / OpenCode /
+          // WorkBuddy / Qoder / Cursor）的登录、签到、配置与模型清单全部内联到本页，
+          // 因此把那些插件各自注册的设置页入口从侧栏收敛掉，避免同一个东西出现一堆页。
+          //
+          // DSH 没有官方的 unregister/hide API（SlotCore 只有 register/entries），
+          // 但 `entries(key)` 直接返回内部可变数组，splice 可生效。这属于未文档化的
+          // 内部状态操作：宿主升级若改为返回冻结副本，这里会静默失效（try/catch 吞掉），
+          // 本插件自身功能不受影响。
+          //
+          // 只隐藏「被本页聚合的那 5 个免费模型厂商」各自注册的设置页条目，
+          // 其余页面（含 DSH 核心页 account/general/models/plugins/agent-presets，
+          // 以及 wechat / market / qianfan-usage 等无关插件）一律不动。
+          // 用黑名单而非白名单：即使宿主新增别的页面也不会被误伤。
+          const HIDDEN_SECTIONS = new Set([
+            'opencode-bridge', 'dsh-connect-workbuddy', 'cursor-subscription',
+            'llm-qoder', 'qoder', 'kilo-gateway', 'dsh-llm-kilo-gateway',
+          ])
+          const pruneSections = function () {
+            try {
+              const entries = ctx.slots.entries('settings.section')
+              if (!Array.isArray(entries) || Object.isFrozen(entries)) return
+              for (let i = entries.length - 1; i >= 0; i -= 1) {
+                const id = entries[i] !== null && entries[i] !== undefined && entries[i].options !== undefined
+                  ? entries[i].options.id
+                  : undefined
+                if (typeof id === 'string' && HIDDEN_SECTIONS.has(id)) entries.splice(i, 1)
+              }
+              // 不显式 bump version：任何厂商页 register 都会 markDirty，并在
+              // 同一批 microtask flush 里先跑本回调、再让侧栏按新 version 重算，
+              // 渲染时读到的已是 splice 后的数组。这里 register 自己的 SECTION_ID
+              // 也带了一次 bump，覆盖"插件加载时侧栏已渲染"的边缘情况。
+              // 用 ctx.slots.register 做 kick 反而依赖活跃 fiber，在 subscribe
+              // 回调里不可靠，故不做。
+            } catch (error) {
+              console.error('[dsh-free-models] settings section prune failed:', error)
+            }
+          }
+          try {
+            if (typeof ctx.slots.subscribe === 'function') {
+              // 其他插件后注册时重新裁剪。flush 是 queueMicrotask 批量调度的。
+              const offPrune = ctx.slots.subscribe('settings.section', pruneSections)
+              if (typeof ctx.effect === 'function') ctx.effect(function () { return offPrune })
+            }
+            pruneSections()
+          } catch (error) {
+            console.error('[dsh-free-models] settings section prune setup failed:', error)
+          }
         } catch (error) {
           console.error('[dsh-free-models] settings section registration failed:', error)
         }

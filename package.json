@@ -1,7 +1,7 @@
 {
-  "name": "dsh-free-models",
+  "name": "@irerc/dsh-free-models",
   "version": "0.4.14",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "把 Kilo、OpenCode、WorkBuddy、Qoder（国内/国际）与 Cursor 的免费模型一键接入 DeepSeek Harness：Kilo 与 OpenCode 匿名直连即装即用，其余浏览器登录一次后长期免登录；「All Auto」可跨厂商自动轮换、优先用费用比率低的免费模型。",
   "keywords": [
@@ -77,6 +77,7 @@
     "bin.js",
     "client.js",
     "host",
+    "!host/*.bak*",
     "locale/*.json",
     "icon.svg",
     "docs",

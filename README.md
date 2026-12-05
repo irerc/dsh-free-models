@@ -39,10 +39,17 @@
 
 > **前置**：本包自称的 `engines.node` 是 **`>=20.18.1`**（这是真实功能下限：代码用到 `AbortSignal.timeout` / `AbortSignal.any`）。装进宿主后真正执行的是 **DSH 自带的 Node**（本机实测 Electron 内置 `24.22.3`），一般不需要你操心；**只有你用系统 node 直接跑 `dsh-free-models` 这个 CLI 时才需要看版本**——而且此时各上游包自己声明的 `engines` 比本包高：`dsh-connect-workbuddy`、`@yeeeck/dsh-connect-qoder`、`dsh-cursor-subscription` 都是 `^22.19.0 || >=24.0.0`（**23.x 不满足**），`dsh-llm-kilo-gateway` 是 `>=22`，`dsh-opencode-bridge` 是 `>=20.18.1`。另外 `@yeeeck/dsh-connect-qoder` 在模块顶层静态 import `node:sqlite`，运行时必须提供这个内建模块（Node 22.5 起才有，较新的 22.x / 24.x 默认启用、不需要开关）。pnpm 默认**不**因 `engines` 不满足而拒装（没开 `engine-strict`），这些声明实际上是「告警级别」；想知道到底哪一行会缺模型，跑一次 `dsh-free-models doctor`（见「自检」一节）。自检：`node -e "require('node:sqlite')"`。
 
+> **名称**：npm 上的无 scope 名 `dsh-free-models` 已被他人占用，本包以 **`@irerc/dsh-free-models`** 发布。
+
 ```sh
-# 当前版本 0.4.13，以 .tgz 分发（package.json 里 private: true，尚未发布到 npm）
+# 从 npm 安装（发布后）
+dsh plugin --profile <profile> add @irerc/dsh-free-models
+# 或 pnpm / npm 直接装到 profile
+pnpm add -D @irerc/dsh-free-models
+
+# 本地构建 .tgz 安装（无需 npm 账号）
 pnpm pack --pack-destination dist
-dsh plugin --profile <profile> add file:<绝对路径>/dsh-free-models-<版本>.tgz
+dsh plugin --profile <profile> add file:<绝对路径>/irerc-dsh-free-models-<版本>.tgz
 ```
 
 GUI 等价操作：**设置 → 插件 → 安装 bundle**，选中该 `.tgz`。

@@ -1151,7 +1151,12 @@ class AllAutoAdapter extends LlmAdapter {
       // 正是 All Auto 的价值；只有 signal 中止的整体取消才走上面的提前终止。
       const failureCode = String(outcome.failure?.code ?? '').toUpperCase()
       if (failureCode === 'ABORTED') {
-        throw LlmError.fromFailure(outcome.failure ?? { message: 'aborted', code: 'ABORTED' })
+        const f = outcome.failure ?? { message: 'aborted', code: 'ABORTED' }
+        throw new LlmError(
+          typeof f.message === 'string' && f.message !== '' ? f.message : 'All Auto: aborted',
+          'ABORTED',
+          typeof f.status === 'number' ? { status: f.status } : undefined,
+        )
       }
       failures.push({ candidate: candidate, failure: outcome.failure })
       const failureRef = refOf(candidate.provider, candidate.model)
@@ -1191,7 +1196,12 @@ class AllAutoAdapter extends LlmAdapter {
     }
     logInfo('All Auto 全部候选失败（' + String(limit) + ' 个）：最后一个是 '
       + describeFailure(finalFailure(failures)))
-    throw LlmError.fromFailure(finalFailure(failures))
+    const failed = finalFailure(failures)
+    throw new LlmError(
+      typeof failed.message === 'string' && failed.message !== '' ? failed.message : 'All Auto: all candidates failed',
+      typeof failed.code === 'string' && failed.code !== '' ? failed.code : 'SERVER',
+      typeof failed.status === 'number' ? { status: failed.status } : undefined,
+    )
   }
 
   /**
