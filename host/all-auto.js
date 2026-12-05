@@ -1131,12 +1131,27 @@ class AllAutoAdapter extends LlmAdapter {
       // 注意：这里**不再**逐次重查 `isStalled()`。`pool` 已经做过滤；若在循环里
       // 再跳过冷却中的候选，会让 failures 为空并抛出误导性的
       // "no candidate was attempted"——而"要么全被冷却就退回原池照撞"正是上面的约定。
+      // 上层已取消（abort）：这是「输出后仍继续轮换」的真正根因——agent loop 在
+      // 主回答之后会立即发起一次新调用，其 signal 此刻已被中止；若照常轮换，75 个
+      // 候选会在 73ms 内被盲撞一遍，全是 ABORTED/UNKNOWN/NO_ADAPTER（实测 74 条
+      // 轮换日志）。signal 一断就立即终止，绝不再撞任何候选。
+      if (options.signal !== null && options.signal !== undefined && options.signal.aborted === true) {
+        throw new LlmError('All Auto: request aborted before dispatch', 'ABORTED')
+      }
       const candidate = pool[(start + step) % pool.length]
       const outcome = yield* this.attempt(options, candidate)
       if (outcome.ok === true) {
         // 告诉用户这次真正用的是谁（写进模型名 + 发 models-updated）。
         this.markUsed(candidate)
         return
+      }
+      // ABORTED 是取消语义（dsh-llm 的 adapterFailureChunk 由 signal.aborted 产生），
+      // 换下一个候选不会让它成功，只会继续空转。立即以该错误终止。
+      // 注意：NO_ADAPTER 不在这里终止——正常请求下某个通道没激活时，跳过它换别人
+      // 正是 All Auto 的价值；只有 signal 中止的整体取消才走上面的提前终止。
+      const failureCode = String(outcome.failure?.code ?? '').toUpperCase()
+      if (failureCode === 'ABORTED') {
+        throw LlmError.fromFailure(outcome.failure ?? { message: 'aborted', code: 'ABORTED' })
       }
       failures.push({ candidate: candidate, failure: outcome.failure })
       const failureRef = refOf(candidate.provider, candidate.model)
@@ -1240,7 +1255,20 @@ class AllAutoAdapter extends LlmAdapter {
             if (error && error.code === 'STALL') {
               // 只**判定**并上报，不做计数/冷却：那两件事统一在 `stream()` 里做，
               // 否则同一次 stall 会在两处各加 1（曾经因此让阈值 3 实际变成 1.5 次）。
-              try { if (typeof iterator.return === 'function') await iterator.return() } catch {}
+              //
+              // 清理必须**非阻塞**：底层 async generator 卡在 fetch 时，它的
+              // `return()` 本身也会永久 pending（真实 attempt() 实测：200ms 看门狗
+              // 触发后 stream() 1200ms 仍不返回）。用 250ms 上限包住，超时就放弃清理
+              // 立即换人——泄漏一个挂起的 generator 远好过整个请求卡死。
+              try {
+                if (typeof iterator.return === 'function') {
+                  const closing = Promise.resolve(iterator.return()).catch(function () {})
+                  await Promise.race([
+                    closing,
+                    new Promise(function (resolve) { setTimeout(resolve, 250) }),
+                  ])
+                }
+              } catch {}
               return { ok: false, stalled: true, failure: { message: 'stall: no output within ' + String(stallMs) + 'ms', code: 'STALL' } }
             }
             if (sawContent) throw error
