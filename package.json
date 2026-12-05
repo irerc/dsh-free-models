@@ -1,0 +1,87 @@
+{
+  "name": "dsh-free-models",
+  "version": "0.4.14",
+  "private": true,
+  "type": "module",
+  "description": "把 Kilo、OpenCode、WorkBuddy、Qoder（国内/国际）与 Cursor 的免费模型一键接入 DeepSeek Harness：Kilo 与 OpenCode 匿名直连即装即用，其余浏览器登录一次后长期免登录；「All Auto」可跨厂商自动轮换、优先用费用比率低的免费模型。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "free-models",
+    "kilo",
+    "kilocode",
+    "workbuddy",
+    "opencode",
+    "qoder",
+    "cursor",
+    "all-auto"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "bin": {
+    "dsh-free-models": "./bin.js"
+  },
+  "dependencies": {
+    "@yeeeck/dsh-connect-qoder": "0.8.0",
+    "dsh-connect-workbuddy": "5.31.1",
+    "dsh-cursor-subscription": "0.6.12",
+    "dsh-llm-kilo-gateway": "1.0.0",
+    "dsh-opencode-bridge": "1.2.2"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./host/central.js",
+    "./client": "./client.js",
+    "./host/fix-code-mode.js": "./host/fix-code-mode.js",
+    "./host/opencode-bridge-entry.js": "./host/opencode-bridge-entry.js",
+    "./host/free-api.js": "./host/free-api.js",
+    "./host/free-fallback.js": "./host/free-fallback.js",
+    "./host/all-auto.js": "./host/all-auto.js",
+    "./host/all-auto-catalog.js": "./host/all-auto-catalog.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "bin.js",
+    "client.js",
+    "host",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ]
+}

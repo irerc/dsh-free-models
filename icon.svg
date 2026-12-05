@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Four free model channels">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6bff"/>
+      <stop offset="1" stop-color="#12b886"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0f172a"/>
+  <path d="M18 14v14a6 6 0 0 0 6 6h16" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M46 14v14a6 6 0 0 1-6 6H24" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+  <circle cx="18" cy="11" r="4" fill="#2f6bff"/>
+  <circle cx="46" cy="11" r="4" fill="#12b886"/>
+  <path d="M32 34v8" stroke="url(#g)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="50" r="6" fill="none" stroke="url(#g)" stroke-width="4"/>
+</svg>

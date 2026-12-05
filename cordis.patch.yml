@@ -1,0 +1,190 @@
+# 一键免费模型通道：OpenCode（匿名）+ WorkBuddy / Qoder（浏览器登录一次）+ Cursor（浏览器 PKCE 登录一次）
+#                    + Kilo（匿名，零登录，按 IP 限流 200 次/小时）
+#
+# 本文件只负责把插件挂进 profile，本身不注册任何 Service：
+#   - free-opencode-fix        兼容修复（诊断用）：修三处与当前 DSH 不匹配的第三方写法——
+#                              (a) 新版 DSH 的 PTC 包移除了 renderToolsSdkPy，而
+#                              dsh-opencode-bridge 1.2.2 仍静态导入它；
+#                              (b) dsh-llm-kilo-gateway 1.0.0 仍导入宿主已删除的
+#                              assertUsableApiKey（缺了整行不激活，一组模型全消失）；
+#                              (c) 同一个包的 lib/client.js 用 "dsh-llm-kilo-gateway/client"
+#                              注册浏览器模块，而加载器按**包名**认行（症状：设置页顶上
+#                              「本页面的插件未能完成同步」+ Kilo 配置卡片不渲染）。
+#                              改写结论记到 $DSH_HOME/.dsh-free-models-fix.json。真正保证顺序的是
+#                              下一行的兼容入口，本行只负责留面包屑与告警（上游修好后为空操作）。
+#   - opencode-bridge-entry    兼容入口：先修 code-mode.js，再导入上游 bridge，顺序由 ESM
+#                              求值保证（各 patch 行是并发 import 的，单靠插入顺序会输竞态）。
+#                              上游修好后本入口只做转发。
+#   - dsh-connect-workbuddy    WorkBuddy 免费模型，浏览器扫码登录一次
+#   - @yeeeck/dsh-connect-qoder  Qoder 国内 + 国际双区域，浏览器设备码登录一次
+#   - dsh-cursor-subscription  Cursor 原生模型，浏览器 PKCE 登录一次
+#   - dsh-llm-kilo-gateway     Kilo 免费池，匿名即可用，无需任何登录
+#   - free-fallback            额度/限流兜底路由：原通道额度用尽或被 429 限流时自动改投其他免费通道
+#   - free-models-page         集中设置页：把各免费通道的配置状态、模型清单与登录入口汇到一页
+#                              （name 必须是裸包名，否则 Web 端不会生成 client 行）
+#
+# 行 id 刻意与各插件自带 patch 的 id 不同（实测上游自带 patch 的 id 分别是
+# dsh-opencode-bridge / dsh-connect-workbuddy / llm-qoder / cursor-subscription / kilo-gateway，
+# 见各自的 node_modules/<pkg>/cordis.patch.yml），因此即便用户后来又单独安装了上游插件，
+# 也不会在 patch 层报重复 id。
+# 注意：patch 层的 id 去重并不防双实例——用户若同时把上游包作为独立 bundle 启用，
+# 会出现两份实例（同一个 provider 被注册两次），以先挂载的那份为准。
+- insert:
+    - id: free-opencode-fix
+      name: dsh-free-models/host/fix-code-mode.js
+    - id: free-opencode
+      name: dsh-free-models/host/opencode-bridge-entry.js
+    - id: free-workbuddy
+      name: dsh-connect-workbuddy
+      # 只预置「每日自动签到」开关；账号成员表与账号本身是本机独立的，
+      # 登录后在 设置 → WorkBuddy → 账号池 点一次「全选」并保存即可开始自动签到。
+      config:
+        regions:
+          cn:
+            pool:
+              autoCheckin: true
+    # Qoder：国内版（qoder.cn，provider = qoder-cn）与国际版（qoder.com，provider = qoder）
+    # 各一组模型，两个是**独立**的 provider，可以同时在线。
+    # 首次使用在「插件」页 → Qoder 卡片里点一次登录（设备码/浏览器）；
+    # 本机已装并登录过 Qoder 桌面端时会直接接管其登录态，连这一步都省掉。
+    # **注意：该插件不注册「设置 → Qoder」页**，区域开关与登录按钮都只在
+    # 「插件」页的 Qoder 卡片（bundle 详情）里。聚合视图见「设置 → 免费模型总览」。
+    # 注意：该插件的每日签到是卡片上的手动按钮，没有自动签到开关。
+    # 若你更想要「PAT + 两个区域自动签到」，可把本行换成注释里的备选行（二选一，不要同时插）。
+    # **警告：备选包 @dmh2002/dsh-connect-qoder 不在本包 dependencies 里，必须先自行安装**
+    # 例如 dsh plugin --profile <profile> add @dmh2002/dsh-connect-qoder，
+    # 否则照抄下面的行会在加载时报 ERR_MODULE_NOT_FOUND。
+    # 凭据只写进 profile 配置：不要写进本包文件、不要提交 / 打包；下面的 pat 用占位符，
+    # 换成你在 Qoder 控制台创建令牌后拿到的真实值。
+    #   - id: dsh-connect-qoder
+    #     name: '@dmh2002/dsh-connect-qoder'
+    #     config:
+    #       regions:
+    #         cn: { pat: '<YOUR_PAT>', pool: { autoCheckin: true } }
+    - id: free-qoder
+      name: '@yeeeck/dsh-connect-qoder'
+      # 五个字段全带默认值，config 可整段省略。
+      # 这里显式写两个区域，键名是**region id**（`qoder-cn` / `qoder`，见插件
+      # lib/index.js:5451-5482 的 REGIONS）——写成 cn/global 不会报错，但永远匹配不上，
+      # 排查时会误以为「我明明配了」。语义：只有显式 false 才隐藏该区域，缺省=true。
+      config:
+        # Qoder 排队/限流时尽快（2m 档，idle 60s）把 rate_limit 上报给 free-fallback，
+        # 由它快速回退到 kilo/workbuddy/cursor，而不是静默空流等满 4 分钟。
+        patienceTier: '2m'
+        enabledRegions:
+          qoder-cn: true
+          # 用户只有国内站，没有国际站；显式 false 关闭国际区域。
+          qoder: false
+    # Cursor：登录后由 GetUsableModels 动态下发当前账号可用的模型（免费档只含 Cursor 自有模型）。
+    # maxToolRounds 默认是 200，免费额度经不起那么多轮工具循环；retryCount 默认 0，
+    # 这里给两次退避重试（429 在插件自己的重试码表里）。
+    - id: free-cursor
+      name: dsh-cursor-subscription
+      config:
+        maxToolRounds: 40
+        retryCount: 2
+        retryIntervalMs: 2000
+    # Kilo AI Gateway：**唯一不需要任何登录/凭据**的通道，装完即用（匿名按 IP 限流 200 次/小时）。
+    # 免费名单由插件每天拉一次目录、只取 isFree === true，上游换血时自动跟上，不需要我发新版。
+    # 三条必须知道的限制（详情见 README「Kilo 频道」一节）：
+    #   1) 200 次/小时是按出口 IP 合计算所有免费模型，多人共享出口会互相挤；
+    #   2) 免费模型的提示词可能被上游记录并用于训练，别发敏感内容；
+    #   3) 名单是动态的（某次实测 16 个，明天可能少几个），模型消失属正常。
+    # 也可以填自己的 Kilo API Key（设置 → Kilo，写入宿主凭据；或环境变量 KILO_API_KEY）。
+    # 不要改用 @huanx/kilo-zen2dsh：它会把 OpenCode Zen 适配器再注册一遍，
+    # 与 free-opencode-fix 那条桥重复，故不采用。
+    - id: free-kilo
+      name: dsh-llm-kilo-gateway
+      config:
+        refreshIntervalMs: 86400000
+        notifyOnFirstLoad: true
+    # All Auto：**虚拟 provider**（`all-auto`），把上面所有通道的免费模型汇成一个模型选项。
+    # 在「设置 → 模型」或对话框的模型选择器里选「All Auto」之后：
+    #   - 每次请求按**费用比率从低到高**挑一个候选去撞（名字里的 `x0.00` / 带 `free`
+    #     的算免费，其余用通道默认值）；
+    #   - 该候选额度用尽、被 429 限流、或通道故障时，**同一次请求内**立刻换下一个；
+    #   - 新请求默认从上次的下一个开始，于是多个免费模型被轮流使用（`rotate`）。
+    # 三条边界：**已经吐出内容就绝不换模型**（避免重复调工具/重复计费）、
+    # 不跨账号不换 IP、候选池只来自本机**实际注册**的通道（没登录的不会出现）。
+    # 所有字段都有默认值，整段 `config` 可省略。准入规则（0.4.5 起）：
+    # **只轮换反代通道**（`proxiedOnly: true`）——积分制通道（WorkBuddy 的 `x0.79`）
+    # 同样算反代，会进轮换，只是按倍率排在免费通道后面；倍率只决定"先撞谁"，
+    # 不再决定"谁能进来"。设成 `proxiedOnly: false` 才会把自建的官方 API 通道也算进来
+    # （那才真会产生账单）。老配置里的 `freeOnly: true` 仍然额外要求倍率为 0。
+    # 费用比率是**推断值**，不是账单——估算失准最坏是先用掉一个额度更贵的模型。
+    - id: free-all-auto
+      name: dsh-free-models/host/all-auto.js
+      config:
+        enabled: true
+        proxiedOnly: true
+        rotate: true
+        # 优先顺序（`provider/model` 列表）：列到的排在最前，其余仍按费用比率升序排在后面。
+        # 这里把「OpenCode 当前唯一还有额度的桶」放第一、Kilo（免登录、配额桶与 OpenCode
+        # 完全独立）放第二——目的是**不等 OpenCode 每日重置**也始终有可用供给。
+        # 注意：候选一旦被记为额度耗尽，会被自动排到最后（新鲜优先），所以钉在前面不会
+        # 白撞 429；等它恢复后又自动回到这个位置。
+        priority:
+          - opencode-bridge/hy4-flash-free
+          - kilo/kilo-auto/free
+        # ── 无响应看门狗（0.4.13 起）─────────────────────────────────────────────
+        # ①当前模型可用就不换；②当前候选 2 分钟没输出就换下一个；③同一个模型连续
+        # 多次无响应就临时 3 小时不换它。三个值都可改，也可在设置页「更多设置」里调。
+        # stallTimeoutMs：无响应阈值（毫秒）。默认 120000（2 分钟）；设 0 或负数关掉。
+        stallTimeoutMs: 120000
+        # maxConsecutiveStalls：连续多少次无响应后进入冷却。默认 3。
+        maxConsecutiveStalls: 3
+        # stallCooldownMs：冷却时长（毫秒）。默认 10800000（3 小时）。
+        stallCooldownMs: 10800000
+    # 额度兜底路由：挂 llm/stream 瀑布，只在"OpenCode 匿名通道报免费额度用尽、且还没吐出任何内容"
+    # 时，把同一个请求改投到下面这条**长链**里的下一条通道。"基本不限量"就是靠这条链实现的：
+    # 每家通道的额度桶彼此独立，一家打满就自动换下一家，不必等 OpenCode 的 UTC 零点重置。
+    #
+    # 目标 id 均取自本机实际运行的 session/modelCatalog（只读查询，非猜测）：
+    #   kilo/kilo-auto/free            Kilo 匿名免费池（免登录，按 IP 200 次/小时）
+    #   workbuddy/hy4flash-free        WorkBuddy 免费档（模型名 "Hy4 flash · x0.00"，限时免费）
+    #   cursor-subscription/cursor-small  Cursor 订阅制的轻量模型（边际费用 0）
+    #   qoder-cn/DeepSeek-Flash        Qoder 国内版 x0.10 档（目录里倍率最低的可用模型）
+    # 说明：任务描述里的 "Hy3 x0.00" 在当前实时目录里已下架；当前 x0.00 的免费档是
+    # hy4flash-free，因此用后者。四家的 provider/model 都已在 modelCatalog 中核对存在。
+    #
+    # 它做的事就是把你手动"换个模型再问一遍"自动化，不碰请求内容、不碰出口 IP、不动登录态，
+    # 也不做任何绕过配额的操作——代码在 host/free-fallback.js，边界写得很窄：
+    #   - 已经输出过内容就绝不切换（不会重复调用工具/重复计费）；
+    #   - 额度类（FREE_USAGE_LIMIT / FREE_TIER_GATE / QUOTA / ACCOUNT_QUOTA）和限流类
+    #     （RATE_LIMIT / EGRESS_COOLING / HTTP 429）都切换，可跨厂商轮换；
+    #     AUTH / 上下文超限 / 本地错误一律不切；
+    #   - 目标通道也额度不足或限流时继续下一个，最多 maxAttempts 次，全部失败则把原错误如实交回；
+    #   - 转发目标重入 llm/stream 瀑布时有 protect 键直接放行，不会递归轮换浪费额度；
+    #   - 丢弃目标通道的 replayState（回放凭据属于原模型），只透传 usage；
+    #   - 压缩/标题等内部调用不参与回退。
+    # maxAttempts 必须 >= 目标条数（4），否则最后一条 qoder-cn 永远撞不到；
+    # 代码侧把硬上限从 3 放宽到了 8。
+    # Qoder 上游偶发 RESOURCE_LIMIT 排队会经 shim 报 503 rate_limit（RATE_LIMIT），
+    # 因此把 qoder-cn 也纳入 from：它被限流时立即走同一条长链回退，
+    # 不再静默空流等 patience 耗尽。from 与 targets 都含 qoder-cn 不会死循环，
+    # 目标调用走 prepareCall，重入瀑布时由 `\0` 键 guards 直接放行（见 free-fallback.js）。
+    - id: free-fallback
+      name: dsh-free-models/host/free-fallback.js
+      config:
+        enabled: true
+        from:
+          - opencode-bridge
+          - qoder-cn
+        maxAttempts: 4
+        targets:
+          - provider: kilo
+            model: kilo-auto/free
+          - provider: workbuddy
+            model: hy4flash-free
+          - provider: cursor-subscription
+            model: cursor-small
+          - provider: qoder-cn
+            model: DeepSeek-Flash
+    # 集中页的默认开关：`centralPage` 只是**默认值**。页面顶部有「集中显示所有厂商的模型设置」
+    # 复选框，点了就按浏览器（localStorage）记住，优先级高于这里的值；点回与默认值相同的状态
+    # 时会清掉本地覆盖，重新跟随本配置。关掉后该页只留这个开关，槽位仍注册（不注销）。
+    # 注意：这个开关**不会隐藏**各插件自带的设置页（宿主按全量枚举生成导航，没有过滤钩子）。
+    - id: free-models-page
+      name: dsh-free-models
+      config:
+        centralPage: true
