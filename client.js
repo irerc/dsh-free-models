@@ -396,7 +396,7 @@
     singleEntryTitle: 'About settings entries',
     singleEntryHint: 'All free-model configuration, accounts, the model roster and quota tools live in this single page; you do not need to switch pages. The standalone settings entries registered by Kilo / OpenCode / WorkBuddy / Qoder / Cursor have been collapsed out of the sidebar, and their sign-in, check-in, configuration and model rosters are inlined in the groups below.',
     aboutTitle: 'About',
-    aboutHint: 'This plugin and page design are built on the following open-source projects. Thanks to their authors. Click a link for the homepage and license.',
+    aboutHint: 'This plugin and page design reference the open-source projects below. Click a link for the homepage and license.',
     aboutProject: '{0} · {1}',
     loadFailed: 'read failed',
     remoteDown: 'The client Remote service is unavailable; showing static notes only.',
