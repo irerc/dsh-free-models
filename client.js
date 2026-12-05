@@ -2642,7 +2642,7 @@
       const t = props.t
       const vendor = props.vendor
       const theme = props.theme === undefined || props.theme === null ? themeOf(STYLE_MIUIX) : props.theme
-      const pair = react.useState({ loading: true, busy: false, signedIn: undefined, detail: undefined, error: undefined, notice: undefined, noticeTone: 'ok', authUrl: undefined, flowId: undefined })
+      const pair = react.useState({ loading: true, busy: false, signedIn: undefined, signedInRegion: undefined, detail: undefined, error: undefined, notice: undefined, noticeTone: 'ok', authUrl: undefined, flowId: undefined })
       const state = pair[0]
       const setState = pair[1]
       const apply = function (patch) {
@@ -2703,6 +2703,11 @@
         }
         throw new Error(t('accLoadFailed') + '：' + action)
       }
+      const detailOf = function (accounts) {
+        return accounts.length > 0
+          ? accounts.map(function (a) { return a !== null && a !== undefined && typeof a.accountName === 'string' ? a.accountName : (typeof a.id === 'string' ? a.id : '') }).filter(Boolean).join('、')
+          : undefined
+      }
       const stateOf = function (body) {
         if (body === null || typeof body !== 'object') return { signedIn: false, detail: undefined }
         if (vendor === 'cursor') {
@@ -2711,18 +2716,80 @@
             detail: typeof body.expiresAt === 'number' ? String(body.expiresAt) : undefined,
           }
         }
-        const signedIn = body.status === 'signed-in' || body.authenticated === true
+        // WorkBuddy 不能只看 status 字符串：区域路由常常 status=signed-out 但 accounts 有值，
+        // 或 credentialRejected 表示上游拒了凭据（那是另一件事，不代表本机没有账号）。
         const accounts = Array.isArray(body.accounts) ? body.accounts : []
+        const signedIn = body.status === 'signed-in' || body.authenticated === true || accounts.length > 0
         return {
           signedIn: signedIn,
-          detail: accounts.length > 0
-            ? accounts.map(function (a) { return a !== null && a !== undefined && typeof a.accountName === 'string' ? a.accountName : (typeof a.id === 'string' ? a.id : '') }).filter(Boolean).join('、')
-            : undefined,
+          detail: detailOf(accounts),
+        }
+      }
+      /**
+       * WorkBuddy 状态查询：先 cn，cn 无效再问 global，然后把两边合并。
+       * 宿主 `/usage?region=global` 在没有 global 账号时会固定回报 signed-out，
+       * 那不是"整机未登录"；任一区域 signedIn 即视为已登录。
+       */
+      const wbStatus = async function () {
+        const collect = async function (region) {
+          const body = await call('status', { region: region })
+          return { region: region, body: body, state: stateOf(body) }
+        }
+        let cn
+        let cnError
+        try {
+          cn = await collect('cn')
+        } catch (error) {
+          cnError = error
+        }
+        if (cn !== undefined && cn.state.signedIn === true) {
+          return {
+            signedIn: true,
+            accounts: Array.isArray(cn.body.accounts) ? cn.body.accounts : [],
+            signedInRegion: cn.region,
+            detail: cn.state.detail,
+          }
+        }
+        let global
+        let globalError
+        try {
+          global = await collect('global')
+        } catch (error) {
+          globalError = error
+        }
+        if (cn === undefined && global === undefined) throw cnError !== undefined ? cnError : globalError
+        const parts = [cn, global].filter(function (p) { return p !== undefined })
+        const accounts = []
+        const seen = Object.create(null)
+        parts.forEach(function (part) {
+          const list = Array.isArray(part.body.accounts) ? part.body.accounts : []
+          list.forEach(function (account) {
+            const key = account !== null && account !== undefined
+              ? (typeof account.id === 'string' ? account.id : (typeof account.accountId === 'string' ? account.accountId : undefined))
+              : undefined
+            if (key !== undefined) {
+              if (seen[key] === true) return
+              seen[key] = true
+            }
+            accounts.push(account)
+          })
+        })
+        const signedInParts = parts.filter(function (part) { return part.state.signedIn === true })
+        return {
+          signedIn: signedInParts.length > 0,
+          accounts: accounts,
+          signedInRegion: signedInParts.length > 0 ? signedInParts[0].region : undefined,
+          detail: detailOf(accounts),
         }
       }
       const load = function () {
         void (async function () {
           try {
+            if (vendor === 'workbuddy') {
+              const next = await wbStatus()
+              apply({ loading: false, signedIn: next.signedIn, detail: next.detail, signedInRegion: next.signedInRegion, error: undefined })
+              return
+            }
             const body = await call('status')
             const next = stateOf(body)
             apply({ loading: false, signedIn: next.signedIn, detail: next.detail, error: undefined })
@@ -2806,12 +2873,17 @@
         },
         state.loading === true ? h('span', { key: 'load', style: { fontSize: '11px', color: muted } }, t('loading')) : null,
       )
+      const errorText = typeof state.error === 'string' ? state.error : undefined
       const statusRow = state.loading === true
         ? h('span', { style: { fontSize: '11px', color: muted } }, t('loading'))
-        : typeof state.error === 'string'
-          ? h(Status, { color: bad }, t('accLoadFailed') + '：' + state.error)
+        : errorText !== undefined && state.signedIn !== true
+          ? h(Status, { color: warn }, t('accLoadFailed') + '：' + errorText)
           : h(Status, { color: state.signedIn === true ? ok : muted },
             state.signedIn === true ? t('accSignedIn') : t('accNotSignedIn'))
+      // 已登录时读取失败只说明"这次刷新没读到"，不该用红色把状态行变成错误。
+      const errorNote = errorText !== undefined && state.signedIn === true
+        ? h(SectionNote, { theme: theme, slotKey: 'load-error', color: muted }, t('accLoadFailed') + '：' + errorText)
+        : null
 
       const buttons = [
         h('button', { key: 'login', id: 'acc-login:' + vendor, type: 'button', style: actionButtonStyle(state.busy === true, theme), disabled: state.busy === true, onClick: login }, t('accLogin')),
@@ -2833,6 +2905,7 @@
           typeof state.detail === 'string' && state.detail !== '' ? h('span', { style: { fontSize: '11px', color: muted } }, state.detail) : null),
         h(SectionActions, { theme: theme, slotKey: 'actions' }, buttons),
         authBlock,
+        errorNote,
         typeof state.notice === 'string' && state.notice !== ''
           ? h(SectionNote, { theme: theme, slotKey: 'notice', color: state.noticeTone === 'muted' ? muted : ok }, state.notice)
           : null,
