@@ -2,7 +2,7 @@
 
 把 **Kilo / OpenCode / WorkBuddy / Qoder（国内+国际）/ Cursor** 的**免费模型**一键接进 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）。
 
-一个包，五条通道（Qoder 一条同时覆盖国内 / 国际双区域；Kilo 是唯一一条连账号都不用给的），装完即用：
+一个包，五条通道（Qoder 一条同时覆盖国内 / 国际双区域；Kilo 是唯一一条连账号都不用给的），装完即用。0.5.0 起五个 provider 的源码随本包分发（`host/vendor/`），`dependencies` 为空，只注册一个插件包；五个来源的设置卡片仍在各自位置：
 
 | 通道 | 凭据 | 首次可用 | 每日签到 |
 | --- | --- | --- | --- |
@@ -28,11 +28,11 @@
 
 - 端点是 `https://api.kilo.ai/api/gateway`，OpenAI 兼容（`/chat/completions` 形状），插件只是把它注册成一个普通的 LLM provider。Kilo 官方文档里写的另一个地址 `https://ai-gateway.kilo.ai/api/v1` 与插件用的是同一份目录，只是写法不同。
 - 想更稳一点可以在 **设置 → Kilo** 填**手动 API Key**（到 `app.kilo.ai` 个人资料页复制粘贴即可，没有 PKCE / 设备码这类流程）。⚠️ 它**不会**突破上面那个 200 次/小时的门槛：官方文档对这个限制的措辞对匿名与登录一视同仁，登录后是否有额外额度**查不到**。
-- ⚠️ **不要改用 `@huanx/kilo-zen2dsh`**：它默认会**再注册一个 OpenCode Zen 适配器**，与本包的 `free-opencode` 形成双实例（同一个 provider 被注册两次，以先挂载的那份为准，排查起来很费劲）。非要用那个包，请先关掉它的 `zenEnabled`。
+- ⚠️ **不要改用 `@huanx/kilo-zen2dsh`**：它默认会**再注册一个 OpenCode Zen 适配器**，与本包的 `opencode-bridge` 行形成双实例（同一个 provider 被注册两次，以先挂载的那份为准，排查起来很费劲）。非要用那个包，请先关掉它的 `zenEnabled`。
 - Kilo 本质是**把上游各家已经免费开放的额度聚合成一个网关**（nvidia / baidu / liquid / openrouter 等来源），不是凭空多出新算力；`kilo-auto/free` 背后也是一组上游模型的自动路由。所以它的可用性、延迟、工具调用质量随上游波动，**并不比直连上游更稳**——它的价值是「**另一个独立的免费池 + 独立的限流桶**」，不是「更多算力」。
 - **与 OpenCode 免费池部分重叠，但两条通道不能互相替代**：按模型 id 比对，有 3 个同源（`reflection/beam-free` ↔ `beam-free`、`nvidia/nemotron-3.5-super-vl:free` ↔ `nemotron-3.5-super-vl-free`、`nvidia/nemotron-3.5-lightning:free` ↔ `nemotron-3.5-lightning-free`），另有 1 个疑似（`recursive/flint-v1.0:free` ↔ `flint-40b-free`）；Zen 剩下的 7 个免费 id Kilo 没有，Kilo 另有 10 个 Zen 没有的。额度桶也不同（Kilo 按出口 IP / 每小时 vs OpenCode 按模型 / 每日）。但「同一个上游模型被两家同时转发时上游会不会合并计数」**查不到**——所以别指望「从 Zen 换到 Kilo」就一定绕过了上游的免费额度。
 - 已知的口径差异：本包 CLI 的 `ask` / `serve` **只复刻 OpenCode 匿名协议**，所以它们**只服务 OpenCode 那一条通道**；Kilo 的模型只在宿主里（GUI 模型选择器 / agent 对话）可用。这是有意的取舍，不是漏做。
-- **DSH ≥ 0.2.3 需要兼容层动一次手（0.2.7 起自动完成）**：`@deepseek-ai/dsh-llm` 在 0.2.3-alpha.2 去掉了 `assertUsableApiKey` 这个导出，而 Kilo 1.0.0 仍静态 `import` 它 → 那一行在**导入阶段**就 `SyntaxError`，表现是「Kilo 一个模型都没有，日志里只有一行 warning」。0.2.7 起 `host/fix-code-mode.js` 会把这一个名字从导入列表里摘掉、并在文件内注入一份等价实现（校验规则与原实现一致：`trim` 后非空、只允许可打印 ASCII，报错用 `LlmError` + `INVALID_CREDENTIAL_CODE`，**不回显 key**），原文件备份为 `lib/index.js.dsh-backup`。更早的宿主本来就不缺这个导出，改写同样成立；上游哪天自己修好，这一步会自动变成「无需修正」。**这一步只改第三方包里的一个导入语句，不改它的行为**；装到只读的 `node_modules` 上会失败，此时日志里是**错误级别**的提示（该通道会没有模型，其余四家不受影响）。
+- **DSH ≥ 0.2.3 需要兼容层动一次手（0.2.7 起自动完成；0.5.0 起改写已烘进随包源码）**：`@deepseek-ai/dsh-llm` 在 0.2.3-alpha.2 去掉了 `assertUsableApiKey` 这个导出，而 Kilo 1.0.0 仍静态 `import` 它 → 那一行在**导入阶段**就 `SyntaxError`，表现是「Kilo 一个模型都没有，日志里只有一行 warning」。0.2.7 起 `host/fix-code-mode.js` 会把这一个名字从导入列表里摘掉、并在文件内注入一份等价实现（校验规则与原实现一致：`trim` 后非空、只允许可打印 ASCII，报错用 `LlmError` + `INVALID_CREDENTIAL_CODE`，**不回显 key**），原文件备份为 `lib/index.js.dsh-backup`。更早的宿主本来就不缺这个导出，改写同样成立；上游哪天自己修好，这一步会自动变成「无需修正」。**这一步只改第三方包里的一个导入语句，不改它的行为**。0.5.0 起 Kilo 的源码以 vendored 副本随本包分发，这两处等价改写已经直接落在 `host/vendor/dsh-llm-kilo-gateway/` 里（`lib/index.js` 内联 `DSH_FREE_MODELS_LEGAL_API_KEY` 的等价实现，`lib/client.js` 注册名已是裸包名），运行时的兼容层正常情况下对 Kilo 只报 `nothing-to-fix`，不再产生 `.dsh-backup`，也不改写客户机文件。
 - 同一机制在 0.2.6 之前只服务 OpenCode 那条通道；Kilo 加进来之后有一处**并发**细节值得知道：patch 里的行是**并发** import 的，所以「修复行写在 Kilo 前面」不构成求值顺序。0.2.7 的兜底是两条——把 Kilo 的改写放在**任何 `await` 之前**（争取在对方链接前落盘），以及万一对方先失败就**重新激活那一行**（宿主里 import 失败的条目会留在树上、`fiber` 为空，可再 `init()` 一次；重试前会清掉 Node ESM 缓存里 Kilo 相关的失败记录，否则同一 specifier 只会重放旧错误）。抢修成功的日志是 info「已被重新激活」。
 
 ## 安装
@@ -54,13 +54,13 @@ dsh plugin --profile <profile> add file:<绝对路径>/irerc-dsh-free-models-<�
 
 GUI 等价操作：**设置 → 插件 → 安装 bundle**，选中该 `.tgz`。
 
-> ⚠️ **不要用「添加本地目录」安装本包。** 实测在 DSH `0.2.2-rc.3` 与 `0.2.3-alpha.2` 上，用 `link:` 安装本地目录都不会安装该包的依赖，五个 provider 包不会进入 profile 的 `node_modules`，加载即报 `ERR_MODULE_NOT_FOUND: Cannot find package 'dsh-opencode-bridge'`。`.tgz` 走正常依赖解析，五个 provider 连同其全部传递依赖一次装齐。
+> **安装方式的一点说明。** 0.5.0 起五个 provider 的源码随本包分发在 `host/vendor/` 里，`package.json` 的 `dependencies` 是空对象，`cordis.patch.yml` 里那 5 行的 `name` 直接写相对路径，加载不再经过 profile 的 `node_modules` 解析。旧版本记录过一条「用 `link:` 安装本地目录不会安装依赖，加载即报 `ERR_MODULE_NOT_FOUND: Cannot find package 'dsh-opencode-bridge'`」的陷阱，那是依赖型装法的产物，现在这条具体报错的前提已不存在。不过发布与验收仍以 `.tgz` 为准：`link:` 方式在新架构下没有做过端到端验证，不要拿它当等价替代。
 
 装完**一般不需要重启**（活跃 profile 会即时挂载插件行）；若插件行没挂上，先刷新一次页面，仍无效再重启一次 DSH。
 
 ## 兼容修复：换版本也不用手工打补丁
 
-DSH `0.2.3-alpha.2` 的 `@deepseek-ai/dsh-tool-executor-ptc`（包版本同为 `0.2.3-alpha.2`）**删掉了 `renderToolsSdkPy`**（其 MIGRATION 文档原话：*"The package no longer exports `jsonSchemaToPy` or `renderToolsSdkPy`"*）。本机实际运行的宿主经 `Runtime.getVersion()` 实测就是 `0.2.3-alpha.2`，其 PTC 确实不再有这个导出；而 `dsh-opencode-bridge@1.2.2` 的 `lib/code-mode.js` 在文件顶部静态 import 了这个名字：
+DSH `0.2.3-alpha.2` 的 `@deepseek-ai/dsh-tool-executor-ptc`（包版本同为 `0.2.3-alpha.2`）**删掉了 `renderToolsSdkPy`**（其 MIGRATION 文档原话：*"The package no longer exports `jsonSchemaToPy` or `renderToolsSdkPy`"*）。当时本机实际运行的宿主经 `Runtime.getVersion()` 实测就是 `0.2.3-alpha.2`，其 PTC 确实不再有这个导出；而 `dsh-opencode-bridge@1.2.2` 的 `lib/code-mode.js` 在文件顶部静态 import 了这个名字：
 
 ```js
 import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek-ai/dsh-tool-executor-ptc';
@@ -68,12 +68,14 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 
 于是整个模块一 import 就抛 `SyntaxError: The requested module '…' does not provide an export named 'renderToolsSdkPy'`。插件行**挂载了却永远不激活**（不注册 LLM 适配器），表现就是「模型选择器里一个 OpenCode 模型都没有」——不是网络问题，不是登录问题，也不是装错了。
 
-0.1.3 起本包自带一行 `free-opencode-fix`（`host/fix-code-mode.js`），**先**判定再挂 bridge。
+上面这段是这套兼容层当初的成立前提。**当前这台宿主的 PTC 仍然导出 `renderToolsSdkPy`**，所以运行时判定结果是 `host-still-provides-export`：兼容层不碰任何文件，只把结论记进面包屑。改写分支仍然保留在代码里，宿主哪天真的移除该导出时它会生效。
+
+0.1.3 起本包自带一行 `free-opencode-fix`（`host/fix-code-mode.js`），**先**判定再挂 bridge。下表是这套判定逻辑的完整语义，按「当时实测到的情况」写成；当前运行时实际落在第一行（`host-still-provides-export`），`patched` 那一支保留着，宿主哪天真的移除该导出时才会用上。
 
 | 宿主 PTC 的导出 | 动作 | 面包屑 `reason` |
 | --- | --- | --- |
-| 仍导出 `renderToolsSdkPy`（更旧的宿主才可能如此；目前实测的 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都不导出） | 什么都不改，文件保持原样 | `host-still-provides-export` |
-| 只剩 `renderToolsSdk`（目前实测的 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都是这个状态） | import 里删掉旧名字，python 分支收拢为 `renderToolsSdk(sdk, runtime.programFormat)`（与上游新语义一致），**首次改写时**把原始文件另存为 `code-mode.js.dsh-backup`（后续改写不覆盖这份备份，回滚拿到的是最早那版原始文件），原子替换 | `patched` |
+| 仍导出 `renderToolsSdkPy`（`0.2.2-rc.3` 与 `0.2.3-alpha.2` 当时都不导出；但**当前这台宿主就属于这一种**，兼容层因此报 `host-still-provides-export`） | 什么都不改，文件保持原样 | `host-still-provides-export` |
+| 只剩 `renderToolsSdk`（`0.2.2-rc.3` 与 `0.2.3-alpha.2` 实测都是这个状态时，兼容层会走这一支；当前宿主不在此列） | import 里删掉旧名字，python 分支收拢为 `renderToolsSdk(sdk, runtime.programFormat)`（与上游新语义一致），**首次改写时**把原始文件另存为 `code-mode.js.dsh-backup`（后续改写不覆盖这份备份，回滚拿到的是最早那版原始文件），原子替换 | `patched` |
 | 已经修过 | 幂等跳过（0.2.3 起同一进程内重复调用直接复用首次结论，不会把 `patched` 覆盖成 `nothing-to-fix`） | `nothing-to-fix` |
 | 探测不到 PTC 包本身（pnpm 隔离布局、Linux/Android 打包差异、无宿主依赖的独立进程里都会如此） | 0.2.3 起：宿主进程内按已知变化**照常改写**并标记 `speculative`——改写对宿主版本不敏感，`renderToolsSdk` 新旧版都在，不改反而会让能加载的 bridge 白坏；独立 CLI 进程（`status`）：**不动文件**（只记 `probe-unavailable`） | `patched` / `probe-unavailable` |
 | 独立 CLI 进程（`status`）里探测可用、确实需要改写 | **不动文件**：只报告该改什么（`wouldChange: true`），要真正动手请显式跑 `fix` | `cli-read-only` |
@@ -83,7 +85,7 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 
 保守与进取的分界在「探测结论是否可信」而不是「探测是否成功」：`ptc-api-unknown` 是真的探测到了导出表、确认两个名字都不存在，改了也没有意义，所以留原样；而探测**失败**说明的只是「从这个包路径解析不到 PTC」，并不等于宿主缺这个导出，此时盲改的代价（bridge 已经废了）远大于收益。
 
-探测方式是**在宿主进程里运行时 `import()`** 那个包再读它的导出表，不猜路径（PTC 在 `app.asar` 内）。改写结果实测在 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 上均能加载（`renderToolsSdk` 两版都有），所以升级/降级 DSH 都不需要回滚。**目前实测过的这两版 PTC 都缺 `renderToolsSdkPy`，改写仍然必要**——不要指望「升级宿主就自动好了」；若将来某版把旧名补回来，判定会自动空转（`host-still-provides-export`），不会重复改文件。
+探测方式是**在宿主进程里运行时 `import()`** 那个包再读它的导出表，不猜路径（PTC 在 `app.asar` 内）。改写结果实测在 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 上均能加载（`renderToolsSdk` 两版都有），所以升级/降级 DSH 都不需要回滚。当时这两版 PTC 都缺 `renderToolsSdkPy`，改写是必要的；**现在这台宿主的 PTC 又把旧名导出了**，判定因此空转成 `host-still-provides-export`，不会重复改文件。
 
 ### Kilo 的两处写法偏差（0.2.9 起一并修掉）
 
@@ -102,7 +104,15 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 
 patch 里各行的模块是**并发** import 的，而上面这个探测本身要 `await import()`——所以单靠「修复行排在 bridge 前面」并不构成真正的先后保证，实测会输掉这个竞态（插件重装后磁盘文件回到原样，bridge 先读到旧文件，整行照旧加载失败）。
 
-0.2.1 起，`free-opencode` 这一行改为指向本包的**兼容入口** `host/opencode-bridge-entry.js`：它在同一个模块图里顶层 `await` 修复、再动态 `import('dsh-opencode-bridge')`，顺序由 ESM 求值规则保证，不存在竞态；修好之后把上游的 `name` / `inject` / `apply` / `Config` 原样转发，行为与直接用上游包完全一致。`free-opencode-fix` 那一行保留下来只做面包屑与告警，加载失败时错误信息里会附上修复结论（`reason=`），不用再翻日志猜是兼容层判断错了还是上游又改了 API。
+0.2.1 到 0.4.x 的历史解法是让 `free-opencode` 这一行指向本包的**兼容入口** `host/opencode-bridge-entry.js`：它在同一个模块图里顶层 `await` 修复、再动态 `import('dsh-opencode-bridge')`，顺序由 ESM 求值规则保证。
+
+0.5.0 改成源码内联后，这个入口**不再被任何 patch 行引用**，也不再参与运行，原因有三条：
+
+- 运行的是 `host/vendor/dsh-opencode-bridge/` 里那份副本，文件在本包内、可写，不存在「客户机文件被复原后抢先求值」的窗口。
+- Kilo 的两处兼容改写已经**烘进 vendored 副本本身**（`lib/index.js` 内联了一份等价实现，标记 `DSH_FREE_MODELS_LEGAL_API_KEY`；`lib/client.js` 的注册名已是裸包名），运行时的兼容层正常情况下对 Kilo 只报 `nothing-to-fix`，不再产生 `.dsh-backup`，也不改写客户机文件。
+- bridge 的 `renderToolsSdkPy` 在当前宿主上仍然存在，兼容层判定为 `host-still-provides-export`，完全不动手。
+
+所以 `free-opencode` 行现在直接指向 `./host/vendor/dsh-opencode-bridge/lib/index.js`。`free-opencode-fix` 行仍保留在最前面，但只做**诊断面包屑**：加载失败时错误信息里会附上修复结论（`reason=`），不用再翻日志猜是兼容层判断错了还是上游又改了 API。`host/opencode-bridge-entry.js` 文件本身还在磁盘上、`package.json` 的 `exports` 里也还有它，属于遗留物，保留仅为兼容旧配置。
 
 每次判定都会写一份面包屑到 `$DSH_HOME/.dsh-free-models-fix.json`（字段 `version` / `at` / `changed` / `reason` / `file` / `probe` / `speculative` / `backup` / `error`；Kilo 的两次判定分别放在 `kilo` 与 `kiloClient` 子对象里，顶层字段仍是 bridge 那一次，排查就先看这一个文件）。手动复查或重跑：
 
@@ -177,7 +187,7 @@ dsh-free-models doctor --offline  # 跳过联网抓目录（断网 / 离线排�
 | 运行环境 | 平台 / 架构、是否是安卓（Termux 类）环境、`homedir` |
 | `DSH_HOME` | 目录真的可写，且**支持「临时文件 + rename」原子替换**（安卓沙箱里不一定） |
 | 临时目录 | `os.tmpdir()` 同样做一次原子写探测（安卓上 `/tmp` 常常不存在） |
-| 五个 provider 包 | 逐个报「装没装 / 装的什么版本 / 本机 Node 够不够它自己声明的 `engines`」 |
+| 五个 provider | 逐个报「源码副本在不在 / 什么版本 / 本机 Node 够不够它自己声明的 `engines`」；解析时先查 `host/vendor/<目录>/`，找不到才回退 profile 的 `node_modules/<pkg>/` |
 | `node:sqlite` | Qoder 那行顶层静态 import 它，缺了整个那一行加载失败 |
 | 桥的 `code-mode.js` | 兼容改写是否已生效（旧导出 0 处且 `renderToolsSdk()` 至少 1 处）、备份在不在 |
 | 兼容层面包屑 | `$DSH_HOME/.dsh-free-models-fix.json` 里的 `reason` 与时间 |
@@ -439,7 +449,7 @@ curl.exe http://127.0.0.1:8787/v1/chat/completions -H 'content-type: application
 
 - **国内版（cn）**：登录后点一次「签到」即到账（裸 bearer 直接发）。
 - **国际版（global）**：上游按**设备风控身份**（桌面端的 umid / `Cosy-MachineToken`）门控活动，只回促销横幅、没有可领回合。也就是说**没装 Qoder 桌面端的新机器，国际版拿不到签到**，国内版照常。
-- 如果你要的是「两个区域都自动签到」，本包预留了切换方式：把 `cordis.patch.yml` 里的 `free-qoder` 行换成注释里给出的 `@dmh2002/dsh-connect-qoder` 行即可（同作者同源架构，支持的正是 `regions.<region>.pool.autoCheckin`，但**它只认 PAT**，需要你在 Qoder 控制台创建令牌后粘贴，不再是「一次浏览器登录」）。**⚠️ 该包不在本包 `dependencies` 里**：照抄注释行会在加载时报 `ERR_MODULE_NOT_FOUND`，必须先自己安装（`dsh plugin --profile <profile> add @dmh2002/dsh-connect-qoder`）。**两行只能二选一**，同时插会重复注册同一个 provider。示例里的 `pat` 是占位符 `<YOUR_PAT>`；**凭据只写进 profile 配置——不要写进本包文件、不要提交或打包**。
+- 如果你要的是「两个区域都自动签到」，本包预留了切换方式：把 `cordis.patch.yml` 里的 `llm-qoder` 行换成注释里给出的 `@dmh2002/dsh-connect-qoder` 行即可（同作者同源架构，支持的正是 `regions.<region>.pool.autoCheckin`，但**它只认 PAT**，需要你在 Qoder 控制台创建令牌后粘贴，不再是「一次浏览器登录」）。**⚠️ 该包既不在本包的 `dependencies` 里，也没有对应的 `host/vendor/` 副本**：照抄注释行会在加载时报 `ERR_MODULE_NOT_FOUND`，必须先自己安装（`dsh plugin --profile <profile> add @dmh2002/dsh-connect-qoder`）。**两行只能二选一**，同时插会重复注册同一个 provider。示例里的 `pat` 是占位符 `<YOUR_PAT>`；**凭据只写进 profile 配置——不要写进本包文件、不要提交或打包**。
 
 ## 免费模型（随上游变化，插件不写死）
 
@@ -452,18 +462,25 @@ curl.exe http://127.0.0.1:8787/v1/chat/completions -H 'content-type: application
 ## 结构
 
 ```
-package.json           # dsh.bundle → cordis.patch.yml，依赖五个 provider 插件
+package.json           # dsh.bundle → cordis.patch.yml；dependencies 是空对象，exports 里有 "./host/vendor/*"
 cordis.patch.yml       # 插入九行（1 行兼容修复 + 5 行 provider + 1 行额度兜底 + 1 行 All Auto + 1 行集中页）：
-                       #   free-opencode-fix / free-opencode / free-workbuddy / free-qoder
-                       #   / free-cursor / free-kilo / free-fallback / free-all-auto / free-models-page
+                       #   free-opencode-fix / opencode-bridge / dsh-connect-workbuddy / llm-qoder
+                       #   / cursor-subscription / kilo-gateway / free-fallback / free-all-auto / free-models-page
+                       #   后五个行 id 必须等于各自上游期望的 settings 命名空间
 client.js              # Web 端集中设置页（单文件、无构建，注册 settings.section；首张卡片是 All Auto）
 host/central.js        # 集中页的宿主半身：只导出可同步的 Config（centralPage）
 host/fix-code-mode.js  # 兼容修复：三处（bridge 的 PTC 导出名、Kilo 的 lib/index.js 导入、Kilo 的 lib/client.js 注册名）；
-host/opencode-bridge-entry.js  # 兼容入口：先修再 import bridge，保证求值顺序（上游修好后纯转发）
+                       # 找目标文件时先查 host/vendor/<目录>/，找不到才回退 profile 的 node_modules/<pkg>/
+host/opencode-bridge-entry.js  # 已不再被任何 patch 行引用，保留仅为兼容旧配置（不参与运行）
 host/free-fallback.js  # 额度兜底路由：挂在宿主 llm/stream 上的窄路由器（只在还没输出内容时换通道）
 host/all-auto.js       # All Auto：虚拟 provider（注册到 llm 服务），跨通道轮换 + 同请求内故障转移
 host/all-auto-catalog.js  # All Auto 的纯逻辑：费用比率推断、候选池排序/筛选、轮换游标（零 DSH 依赖，可单测）
 host/free-api.js       # 免费模型直连客户端 + OpenAI 兼容服务 + doctor 自检（零第三方依赖）
+host/vendor/dsh-opencode-bridge/         # 1.2.2，随包分发（含自带 node_modules：zod / socks / undici / ip-address / smart-buffer）
+host/vendor/dsh-connect-workbuddy/       # 5.31.1
+host/vendor/dsh-connect-qoder/           # @yeeeck/dsh-connect-qoder 0.8.0，目录名是裸名
+host/vendor/dsh-cursor-subscription/     # 0.6.12
+host/vendor/dsh-llm-kilo-gateway/        # 1.0.0，两处兼容改写已烘进副本
 bin.js                 # dsh-free-models models|ask|serve|doctor|status|fix
 locale/{zh,en}.json    # 插件卡标题、简介与详情页入口
 icon.svg               # 本包图标
@@ -471,7 +488,9 @@ docs/DETAIL.md         # 插件详情页正文
 THIRD_PARTY_NOTICES.md
 ```
 
-除兼容修复与自检外，本包的业务代码只有三处：`host/free-api.js`（OpenCode 免费模型的直连客户端 + OpenAI 兼容服务，复刻上游匿名推理协议，因此**零第三方运行时依赖**）、`host/all-auto.js` + `host/all-auto-catalog.js`（All Auto：一个虚拟 llm provider，候选池来自各通道**实际注册**的模型，排序与轮换逻辑是纯函数）、`host/free-fallback.js`（额度/限流兜底）。GUI 里的模型全部由五个已验证的依赖插件提供（协议、登录、签到逻辑不重复实现）；其中 Kilo 那行是最省事的——它连登录都没有，纯匿名直连。
+除兼容修复与自检外，本包的业务代码只有三处：`host/free-api.js`（OpenCode 免费模型的直连客户端 + OpenAI 兼容服务，复刻上游匿名推理协议，因此**零第三方运行时依赖**）、`host/all-auto.js` + `host/all-auto-catalog.js`（All Auto：一个虚拟 llm provider，候选池来自各通道**实际注册**的模型，排序与轮换逻辑是纯函数）、`host/free-fallback.js`（额度/限流兜底）。GUI 里的模型全部由五个 vendored 副本提供（协议、登录、签到逻辑不重复实现）；其中 Kilo 那行是最省事的——它连登录都没有，纯匿名直连。
+
+「零依赖」这个说法只对本包自有的那几个文件成立：`host/fix-code-mode.js`、`host/free-api.js`、`host/free-fallback.js`（以及已不参与运行的 `host/opencode-bridge-entry.js`）只用 `node:` 内置模块。`host/vendor/` 里的第三方源码有自己的依赖——`dsh-opencode-bridge` 自带 `node_modules/`（`zod`、`socks`、`undici`、`ip-address`、`smart-buffer`），其余几家依赖的 `@earendil-works/pi-ai`、`react` / `react-dom` / `@deepseek-ai/*` 由宿主提供，Qoder 还依赖运行时的 `node:sqlite`。
 
 ## 风险与边界
 
@@ -522,4 +541,4 @@ dsh plugin exec dsh-free-models doctor
 
 ## 许可
 
-本包 MIT。依赖插件均为 MIT：`dsh-opencode-bridge`、`dsh-connect-workbuddy`、`@yeeeck/dsh-connect-qoder`、`dsh-cursor-subscription`、`dsh-llm-kilo-gateway`；版权、移植范围与协议出处声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本包 MIT。随包内联的五个 provider 源码均为 MIT：`dsh-opencode-bridge`、`dsh-connect-workbuddy`、`@yeeeck/dsh-connect-qoder`、`dsh-cursor-subscription`、`dsh-llm-kilo-gateway`；版权、移植范围与协议出处声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

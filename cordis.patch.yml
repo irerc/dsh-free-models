@@ -2,45 +2,54 @@
 #                    + Kilo（匿名，零登录，按 IP 限流 200 次/小时）
 #
 # 本文件只负责把插件挂进 profile，本身不注册任何 Service：
-#   - free-opencode-fix        兼容修复（诊断用）：修三处与当前 DSH 不匹配的第三方写法——
-#                              (a) 新版 DSH 的 PTC 包移除了 renderToolsSdkPy，而
-#                              dsh-opencode-bridge 1.2.2 仍静态导入它；
-#                              (b) dsh-llm-kilo-gateway 1.0.0 仍导入宿主已删除的
+#   - free-opencode-fix        兼容修复（诊断与兜底）：检查三处曾与当前 DSH 不匹配的写法——
+#                              (a) 新版 DSH 的 PTC 包若移除了 renderToolsSdkPy，而 bridge
+#                              仍静态导入它，就把 Py 调用换成两版都有的 renderToolsSdk；
+#                              (b) dsh-llm-kilo-gateway 曾静态导入宿主已删除的
 #                              assertUsableApiKey（缺了整行不激活，一组模型全消失）；
-#                              (c) 同一个包的 lib/client.js 用 "dsh-llm-kilo-gateway/client"
-#                              注册浏览器模块，而加载器按**包名**认行（症状：设置页顶上
-#                              「本页面的插件未能完成同步」+ Kilo 配置卡片不渲染）。
-#                              改写结论记到 $DSH_HOME/.dsh-free-models-fix.json。真正保证顺序的是
-#                              下一行的兼容入口，本行只负责留面包屑与告警（上游修好后为空操作）。
-#   - opencode-bridge-entry    兼容入口：先修 code-mode.js，再导入上游 bridge，顺序由 ESM
-#                              求值保证（各 patch 行是并发 import 的，单靠插入顺序会输竞态）。
-#                              上游修好后本入口只做转发。
-#   - dsh-connect-workbuddy    WorkBuddy 免费模型，浏览器扫码登录一次
-#   - @yeeeck/dsh-connect-qoder  Qoder 国内 + 国际双区域，浏览器设备码登录一次
-#   - dsh-cursor-subscription  Cursor 原生模型，浏览器 PKCE 登录一次
-#   - dsh-llm-kilo-gateway     Kilo 免费池，匿名即可用，无需任何登录
+#                              (c) 同一个包的 lib/client.js 曾用 "dsh-llm-kilo-gateway/client"
+#                              注册浏览器模块，而加载器按**包名**认行。
+#                              (b)(c) 两项的等价修改已直接落在随包源码 host/vendor/ 里，
+#                              运行时这里只会报 nothing-to-fix；(a) 在当前宿主仍提供
+#                              renderToolsSdkPy（探测结果为 host-still-provides-export），
+#                              因此也不动手。结论记到 $DSH_HOME/.dsh-free-models-fix.json。
+#   - opencode-bridge          OpenCode 免费模型（源码在 host/vendor/dsh-opencode-bridge）
+#   - dsh-connect-workbuddy    WorkBuddy 免费模型，浏览器扫码登录一次（源码在 host/vendor/）
+#   - llm-qoder                Qoder 国内 + 国际双区域，浏览器设备码登录一次（源码在 host/vendor/）
+#   - cursor-subscription      Cursor 原生模型，浏览器 PKCE 登录一次（源码在 host/vendor/）
+#   - kilo-gateway             Kilo 免费池，匿名即可用，无需任何登录（源码在 host/vendor/）
+#   （以上五行指向 host/vendor/ 里的源码副本，不再作为独立 npm 依赖安装。）
 #   - free-fallback            额度/限流兜底路由：原通道额度用尽或被 429 限流时自动改投其他免费通道
 #   - free-models-page         集中设置页：把各免费通道的配置状态、模型清单与登录入口汇到一页
 #                              （name 必须是裸包名，否则 Web 端不会生成 client 行）
 #
-# 行 id 刻意与各插件自带 patch 的 id 不同（实测上游自带 patch 的 id 分别是
-# dsh-opencode-bridge / dsh-connect-workbuddy / llm-qoder / cursor-subscription / kilo-gateway，
-# 见各自的 node_modules/<pkg>/cordis.patch.yml），因此即便用户后来又单独安装了上游插件，
-# 也不会在 patch 层报重复 id。
-# 注意：patch 层的 id 去重并不防双实例——用户若同时把上游包作为独立 bundle 启用，
-# 会出现两份实例（同一个 provider 被注册两次），以先挂载的那份为准。
+# 行 id 现在**必须**等于各插件自己期望的设置命名空间（上游自带 patch 里用的就是
+# opencode-bridge / dsh-connect-workbuddy / llm-qoder / cursor-subscription / kilo-gateway）。
+# 原因：设置页的行是按 patch 行的 id 建的命名空间（`ns: entry.options.id`），而 WorkBuddy
+# 取命名空间时没有回退、Cursor / Kilo / bridge 直接写死了字符串；id 不符时卡片读不到配置、
+# 保存会抛 `No configurable plugin entry`。
+# 副作用：用户若**又**单独把上游包作为独立 bundle 启用，patch 层会因为 id 重复而报错，
+# 这是有意的——请只保留本包这一份，不要同时启用上游 bundle。
 - insert:
     - id: free-opencode-fix
       name: dsh-free-models/host/fix-code-mode.js
-    - id: free-opencode
-      name: dsh-free-models/host/opencode-bridge-entry.js
-    # WorkBuddy 不再从这里插入：profile 里 `dsh-connect-workbuddy` 已经是独立 bundle，
-    # 这里再 insert 一份会变成**两个实例**（同一个 provider 被注册两次）。
-    # 自动签到开关 config 由 profile 的 cordis.patch.yml 里同一 id 的条目覆盖，
-    # 效果等价，但只挂载一次。要单独启用本包时再把下面几行取消注释。
-    #   - id: free-workbuddy
-    #     name: dsh-connect-workbuddy
-    #     config: { regions: { cn: { pool: { autoCheckin: true } } } }
+    # OpenCode：源码已随本包附带（host/vendor/dsh-opencode-bridge）。
+    # 行 id 必须是 `opencode-bridge`（上游 registerModelDiscovery 用的就是这个名字）。
+    # 直接指向 vendored 宿主的 lib/index.js；管线兼容补丁（fix-code-mode）由上一行
+    # 那一行负责，且补丁已在随包源码里落盘，不再需要单独的转发入口。
+    - id: opencode-bridge
+      name: './host/vendor/dsh-opencode-bridge/lib/index.js'
+      config:
+        # 本机 wreq-js 原生绑定不可用（napi_get_version 缺失 → SIGSEGV），禁用 Bun 传输
+        bunTransport: false
+    # WorkBuddy：源码已随本包附带（host/vendor/dsh-connect-workbuddy），因此**不需要**
+    # 再单独安装/启用上游 bundle。行 id 必须是 `dsh-connect-workbuddy`——上游宿主用
+    # `ctx.fiber.entry.options.id` 当设置命名空间且**没有回退**，id 写别的会让它的
+    # 设置页读写落到不存在的命名空间上。name 写成相对 profile 根的路径式，这样
+    # 加载器解析到的是本包内的 vendored 源码，而不是 node_modules 里可能残留的另一份。
+    # 区域/签到等 config 由 profile 的 cordis.patch.yml 里同一 id 的条目覆盖。
+    - id: dsh-connect-workbuddy
+      name: './host/vendor/dsh-connect-workbuddy/lib/index.js'
     # Qoder：国内版（qoder.cn，provider = qoder-cn）与国际版（qoder.com，provider = qoder）
     # 各一组模型，两个是**独立**的 provider，可以同时在线。
     # 首次使用在「插件」页 → Qoder 卡片里点一次登录（设备码/浏览器）；
@@ -59,8 +68,8 @@
     #     config:
     #       regions:
     #         cn: { pat: '<YOUR_PAT>', pool: { autoCheckin: true } }
-    - id: free-qoder
-      name: '@yeeeck/dsh-connect-qoder'
+    - id: llm-qoder
+      name: './host/vendor/dsh-connect-qoder/lib/index.js'
       # 五个字段全带默认值，config 可整段省略。
       # 这里显式写两个区域，键名是**region id**（`qoder-cn` / `qoder`，见插件
       # lib/index.js:5451-5482 的 REGIONS）——写成 cn/global 不会报错，但永远匹配不上，
@@ -76,8 +85,12 @@
     # Cursor：登录后由 GetUsableModels 动态下发当前账号可用的模型（免费档只含 Cursor 自有模型）。
     # maxToolRounds 默认是 200，免费额度经不起那么多轮工具循环；retryCount 默认 0，
     # 这里给两次退避重试（429 在插件自己的重试码表里）。
-    - id: free-cursor
-      name: dsh-cursor-subscription
+    # 行 id 必须是 `cursor-subscription`：上游宿主把设置命名空间写死成这个字符串，
+    # 设置页保存时用 `settings.update('cursor-subscription', …)` 找配置行，id 不符
+    # 会抛 `No configurable plugin entry`（此前 id 是 free-cursor，页面因此写不进去）。
+    # 源码已随本包附带（host/vendor/dsh-cursor-subscription），不再依赖单独安装。
+    - id: cursor-subscription
+      name: './host/vendor/dsh-cursor-subscription/lib/index.js'
       config:
         maxToolRounds: 40
         retryCount: 2
@@ -91,10 +104,16 @@
     # 也可以填自己的 Kilo API Key（设置 → Kilo，写入宿主凭据；或环境变量 KILO_API_KEY）。
     # 不要改用 @huanx/kilo-zen2dsh：它会把 OpenCode Zen 适配器再注册一遍，
     # 与 free-opencode-fix 那条桥重复，故不采用。
-    - id: free-kilo
-      name: dsh-llm-kilo-gateway
+    - id: kilo-gateway
+      name: './host/vendor/dsh-llm-kilo-gateway/lib/index.js'
+      # 上游 bundle 的 patch 层原本还给了 baseURL / catalogUrl / notifyPort 三个默认值。
+      # 本包的 patch 取代了那一层，所以必须在这里补齐，否则上游会用内置默认（端口随机）。
+      # baseURL / catalogUrl 是普通字段（改了会重载该行），notifyPort 是 volatile 字段。
       config:
+        baseURL: https://api.kilo.ai/api/gateway
+        catalogUrl: https://api.kilo.ai/api/gateway/models
         refreshIntervalMs: 86400000
+        notifyPort: 9876
         notifyOnFirstLoad: true
     # All Auto：**虚拟 provider**（`all-auto`），把上面所有通道的免费模型汇成一个模型选项。
     # 在「设置 → 模型」或对话框的模型选择器里选「All Auto」之后：

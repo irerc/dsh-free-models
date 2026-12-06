@@ -1,6 +1,6 @@
 {
   "name": "dsh-free-models",
-  "version": "0.4.15",
+  "version": "0.5.0",
   "private": false,
   "type": "module",
   "description": "把 Kilo、OpenCode、WorkBuddy、Qoder（国内/国际）与 Cursor 的免费模型一键接入 DeepSeek Harness：Kilo 与 OpenCode 匿名直连即装即用，其余浏览器登录一次后长期免登录；「All Auto」可跨厂商自动轮换、优先用费用比率低的免费模型。",
@@ -25,13 +25,7 @@
   "bin": {
     "dsh-free-models": "./bin.js"
   },
-  "dependencies": {
-    "@yeeeck/dsh-connect-qoder": "0.8.0",
-    "dsh-connect-workbuddy": "5.31.1",
-    "dsh-cursor-subscription": "0.6.12",
-    "dsh-llm-kilo-gateway": "1.0.0",
-    "dsh-opencode-bridge": "1.2.2"
-  },
+  "dependencies": {},
   "peerDependencies": {
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/schemastery": "*"
@@ -70,14 +64,16 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./host/vendor/*": "./host/vendor/*"
   },
   "files": [
     "cordis.patch.yml",
     "bin.js",
     "client.js",
     "host",
-    "!host/*.bak*",
+    "!host/**/*.bak*",
+    "!host/vendor/**/*.dsh-backup",
     "locale/*.json",
     "icon.svg",
     "docs",

@@ -1313,8 +1313,42 @@ function isAndroidRuntime() {
   }
 }
 
-/** 从本文件所在位置解析依赖包目录（profile 是 hoisted 布局时同级可解）。 */
+/** 包名 → vendored 目录名；Qoder 的包名带 scope 而目录名是裸名，所以两种写法都登记。 */
+const VENDOR_DIRS = {
+  'dsh-opencode-bridge': 'dsh-opencode-bridge',
+  'dsh-connect-workbuddy': 'dsh-connect-workbuddy',
+  'dsh-connect-qoder': 'dsh-connect-qoder',
+  '@yeeeck/dsh-connect-qoder': 'dsh-connect-qoder',
+  'dsh-cursor-subscription': 'dsh-cursor-subscription',
+  'dsh-llm-kilo-gateway': 'dsh-llm-kilo-gateway',
+};
+
+/**
+ * 解析依赖包目录。**优先本插件自带的 vendored 副本**（host/vendor/<dir>/），
+ * 再回落到原来的 createRequire 解析（profile 的 node_modules/<pkg>/）。
+ *
+ * 为什么优先 vendor：实际被 cordis.patch.yml 加载的是 vendored 那一份，profile 里的
+ * 同名包是历史遗留的独立安装、重启后不会再被加载。doctor 若去读 profile 那一份，
+ * 报告的就是一个和运行时无关的文件状态（比如"未改写"的假警报）。
+ * 回退保留：没有 vendor 目录的旧安装仍要能用。
+ *
+ * 校验 pkg.name 而不是目录名：Qoder 的目录名与包名不同，只靠目录名会把别的包
+ * 当成目标。判定用「该包名映射到的 vendor 目录 == 请求的 vendor 目录」，所以
+ * dsh-connect-qoder 与 @yeeeck/dsh-connect-qoder 两种写法都能命中同一个副本。
+ */
 function resolvePackageDir(spec) {
+  const vendorDir = VENDOR_DIRS[spec];
+  if (vendorDir) {
+    const manifest = join(dirname(fileURLToPath(import.meta.url)), 'vendor', vendorDir, 'package.json');
+    try {
+      if (existsSync(manifest)) {
+        const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+        if (pkg?.name === spec || VENDOR_DIRS[pkg?.name] === vendorDir) return { dir: dirname(manifest), pkg };
+      }
+    } catch {
+      // vendored 清单坏了：当作没有，继续走下面的常规解析。
+    }
+  }
   const require = createRequire(import.meta.url);
   const attempts = [`${spec}/package.json`, spec];
   for (const request of attempts) {

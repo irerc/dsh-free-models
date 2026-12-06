@@ -1,20 +1,27 @@
 # 免费模型五通道
 
-一个**配置型 bundle**：业务行自己不注册任何 Service，只负责把五个 DSH 生态里现成的模型 provider 作为依赖装进同一个 profile 并同时挂载；此外还有两小块自有代码——**兼容层**（`host/fix-code-mode.js` + `host/opencode-bridge-entry.js`：前者专门兜住 DSH 自身 API 变更导致 OpenCode provider 加载失败，宿主正常时什么都不做；后者保证「先修再 import」的求值顺序）和**额度兜底路由**（`host/free-fallback.js`，0.2.6 起：把「额度用尽」换成下一条通道），外加一个零依赖 CLI（`host/free-api.js`，见「当 API 用」）。装完这一个包，模型选择器里多出五家免费/免费额度的模型，其中 **Kilo 连账号都不用给**。
+一个**源码内联（vendoring）的 bundle**：五个 DSH 生态里现成的模型 provider（OpenCode、WorkBuddy、Qoder、Cursor、Kilo）的完整源码随本包分发，放在 `host/vendor/<目录>/` 下，`package.json` 的 `dependencies` 是**空对象**；`cordis.patch.yml` 里那 5 行的 `name` 直接写相对路径（如 `./host/vendor/dsh-opencode-bridge/lib/index.js`），加载不再经过 profile 的 `node_modules` 解析。
+
+由此带来两个容易误解的现象：
+
+- profile 的 `dsh.profile.bundles` 因此从 35 项减到 **33** 项（移除了 `dsh-connect-workbuddy` 与 `@yeeeck/dsh-connect-qoder` 两个独立 bundle 条目），整个功能只注册**一个**插件包。
+- 但客户端加载图的图行仍按**包名**分成 5 行（`dsh-opencode-bridge`、`dsh-connect-workbuddy`、`@yeeeck/dsh-connect-qoder`、`dsh-cursor-subscription`、`dsh-llm-kilo-gateway`）——`host/vendor/` 里每份副本都自带 `package.json` 与 `dsh.client`，各自注册自己的设置卡片。这是设计使然，不是「注册了 5 个插件」。
+
+业务行自己不注册任何 Service；此外还有两小块自有代码——**兼容层**（`host/fix-code-mode.js`：专门兜住 DSH 自身 API 变更导致 provider 加载失败，宿主正常时什么都不做）和**额度兜底路由**（`host/free-fallback.js`，0.2.6 起：把「额度用尽」换成下一条通道），外加一个零依赖 CLI（`host/free-api.js`，见「当 API 用」）。装完这一个包，模型选择器里多出五家免费/免费额度的模型，其中 **Kilo 连账号都不用给**；五个来源的设置卡片仍在各自位置，源码随本包分发。
 
 ## 安装
 
 > **前置**：本包 `engines.node` 是 **`>=20.18.1`**（真实功能下限：用到 `AbortSignal.timeout` / `AbortSignal.any`）。装进宿主后执行的是 **DSH 自带的 Node**（本机实测 Electron 内置 `24.22.3`），通常无需关心；**只有用系统 node 直接跑 `dsh-free-models` CLI 时**才需要看版本，而那时各上游包自己声明的 `engines` 更高：`dsh-connect-workbuddy`、`@yeeeck/dsh-connect-qoder`、`dsh-cursor-subscription` 是 `^22.19.0 || >=24.0.0`（**23.x 不满足**），`dsh-llm-kilo-gateway` 是 `>=22`，`dsh-opencode-bridge` 是 `>=20.18.1`。pnpm 默认不开 `engine-strict`，这些声明是「告警级别」；`@yeeeck/dsh-connect-qoder` 还静态 import `node:sqlite`（Node ≥ 22.5 才有，较新的 22.x / 24.x 默认启用）。哪一行会缺模型，跑 `dsh-free-models doctor` 最直接。自检：`node -e "require('node:sqlite')"`。
 
 ```sh
-# 当前版本 0.4.13，以 .tgz 分发（package.json 里 private: true，尚未发布到 npm）
+# 当前版本 0.5.0，以 .tgz 分发（NPM 发布暂缓）
 pnpm pack --pack-destination dist
 dsh plugin --profile <profile> add file:<绝对路径>/dsh-free-models-<版本>.tgz
 ```
 
 GUI 里也可以：**设置 → 插件 → 安装 bundle**，选择该 `.tgz`。
 
-> **不要用「添加本地目录」安装本包。** 实测在 DSH `0.2.2-rc.3` 与 `0.2.3-alpha.2` 上，以 `link:` 方式安装本地目录都不会安装该包的依赖：启动后 provider 包不在 profile 的 `node_modules` 中，加载时报 `ERR_MODULE_NOT_FOUND: Cannot find package 'dsh-opencode-bridge'`。`file:…tgz` 走正常依赖解析，五个 provider 连同其全部传递依赖一次装齐。
+> **安装方式的说明。** 0.5.0 起五个 provider 的源码随本包分发在 `host/vendor/` 里，`dependencies` 是空对象，加载走 `cordis.patch.yml` 里的相对路径，不再依赖 profile 的 `node_modules` 解析。旧版本记录过一条「用 `link:` 安装本地目录会缺依赖、报 `ERR_MODULE_NOT_FOUND: Cannot find package 'dsh-opencode-bridge'`」的陷阱，那是依赖型装法的产物；现在这条具体报错的前提已不存在。不过发布与验收仍以 `.tgz` 为准：`link:` 方式在新架构下没有做过端到端验证，不要拿它当等价替代。
 
 安装后**一般不需要重启 DSH**：活跃 profile 的插件行会即时挂载；若插件行没挂上，先刷新一次页面，仍无效再重启一次 DSH。
 
@@ -28,7 +35,7 @@ GUI 里也可以：**设置 → 插件 → 安装 bundle**，选择该 `.tgz`。
 | **Qoder 免费/折扣模型** | `@yeeeck/dsh-connect-qoder` | 浏览器设备码登录一次（本机已装并登录过 Qoder 桌面端时自动接管） | 登录后立即 | 手动按钮 |
 | **Cursor 自有模型** | `dsh-cursor-subscription` | 浏览器 PKCE 登录一次，token 约 2 个月 | 登录后立即 | — |
 
-WorkBuddy 与 Qoder 这两个依赖各自注册**两个并行供应商**（国内 + 国际）。**没有登录的区域不列出任何模型**——该区域连请求都发不出去，列出来只会点到就失败；只要在该区域登录一次，那一组模型就会出现。两个区域可同时在线，不同会话各选一边互不干扰。
+WorkBuddy 与 Qoder 这两个 vendored 副本各自注册**两个并行供应商**（国内 + 国际）。**没有登录的区域不列出任何模型**——该区域连请求都发不出去，列出来只会点到就失败；只要在该区域登录一次，那一组模型就会出现。两个区域可同时在线，不同会话各选一边互不干扰。
 
 ## 为什么这样分
 
@@ -86,9 +93,13 @@ WorkBuddy 与 Qoder 这两个依赖各自注册**两个并行供应商**（国�
 
 至于「同一个上游模型被两家同时转发时，上游是否把两边的调用合并计数」——**查不到**，官方没有写，本次也没有实调推理可验证。所以别指望「从 Zen 换到 Kilo」就一定绕过了上游的免费额度。
 
-## 兼容层：PTC 导出变更（`0.2.2-rc.3` 与 `0.2.3-alpha.2` 实测）
+## 兼容层：PTC 导出变更
 
-DSH `0.2.3-alpha.2` 的 `@deepseek-ai/dsh-tool-executor-ptc`（包版本同为 `0.2.3-alpha.2`）删除了 `renderToolsSdkPy` 与 `jsonSchemaToPy`（其迁移文档原话：*"The package no longer exports `jsonSchemaToPy` or `renderToolsSdkPy`"*，并建议统一走 TypeScript 的 `renderToolsSdk`）。本机实际运行的宿主经 `Runtime.getVersion()` 实测就是 `0.2.3-alpha.2`，其 PTC **确实不再导出 `renderToolsSdkPy`**——结论是**目前实测过的两版（`0.2.2-rc.3` 与 `0.2.3-alpha.2`）都缺这个导出，改写仍然必要**，不要指望「升级宿主会自动修好」。而 `dsh-opencode-bridge@1.2.2` 的 `lib/code-mode.js` 在模块顶部静态导入旧名字：
+DSH `0.2.3-alpha.2` 的 `@deepseek-ai/dsh-tool-executor-ptc`（包版本同为 `0.2.3-alpha.2`）删除了 `renderToolsSdkPy` 与 `jsonSchemaToPy`（其迁移文档原话：*"The package no longer exports `jsonSchemaToPy` or `renderToolsSdkPy`"*，并建议统一走 TypeScript 的 `renderToolsSdk`）。当时实测的两版（`0.2.2-rc.3` 与 `0.2.3-alpha.2`）的 PTC 都缺这个导出，所以 0.1.3 ~ 0.4.x 这套改写是必需的。
+
+需要区分两件事：**这套兼容逻辑的来历**和**当前运行时的实际判定**。当前宿主（`host/vendor/` 的副本 + 现在这台机器上跑的 DSH）的 PTC 仍然导出 `renderToolsSdkPy`，所以 `host/fix-code-mode.js` 实际报的是 `host-still-provides-export`，不碰任何文件；下面的改写分支保留在代码里，宿主哪天真的移除该导出时才会生效。
+
+问题的来源是 `dsh-opencode-bridge@1.2.2` 的 `lib/code-mode.js` 在模块顶部静态导入旧名字：
 
 ```js
 import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek-ai/dsh-tool-executor-ptc';
@@ -96,13 +107,13 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 
 静态导入在模块求值前解析，取不到名字即抛 `SyntaxError: The requested module '…' does not provide an export named 'renderToolsSdkPy'`。后果不是“功能降级”，而是**这一行永远不激活**：`apply()` 不执行 → 不注册 LLM 适配器 → 模型选择器里一个 `OpenCode …` 都没有。工作区里其它行不受影响，所以看起来像“插件装了但没效果”。
 
-本包自 0.1.3 起插入一行 `free-opencode-fix`（`host/fix-code-mode.js`）负责判定与改写。要点是**触发时机**：
+本包自 0.1.3 起插入一行 `free-opencode-fix`（`host/fix-code-mode.js`）负责判定与改写。下表是这套判定的完整语义；当前运行时落在第一行（`host-still-provides-export`），只写面包屑、不碰文件。要点是**触发时机**：
 
 | 探测结果（宿主进程内 `import()` PTC 的导出表） | 动作 | `reason` |
 | --- | --- | --- |
-| 仍导出 `renderToolsSdkPy`（更旧的宿主才可能如此；目前实测的 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都不导出） | 不碰任何文件 | `host-still-provides-export` |
-| 只剩 `renderToolsSdk`（目前实测的 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都是这个状态） | 从 import 里删掉旧名字；把 `runtime.language === 'python'` 分支收拢为 `renderToolsSdk(sdk, runtime.programFormat)`，与上游新语义一致；**首次改写时**把原始文件另存为 `code-mode.js.dsh-backup`（后续改写不覆盖这份备份，回滚拿到的是最早那版原始文件）；写入走临时文件 + rename | `patched` |
-| 文件已被修过 | 幂等跳过；同一进程内重复调用（修复行 + 兼容入口）复用首次结论，不会把 `patched` 覆盖成 `nothing-to-fix` | `nothing-to-fix` |
+| 仍导出 `renderToolsSdkPy`（`0.2.2-rc.3` 与 `0.2.3-alpha.2` 当时都不导出；**当前这台宿主就属于这一种**，所以实际判定落在这里） | 不碰任何文件 | `host-still-provides-export` |
+| 只剩 `renderToolsSdk`（`0.2.2-rc.3` 与 `0.2.3-alpha.2` 实测都是这个状态；当前宿主不在此列） | 从 import 里删掉旧名字；把 `runtime.language === 'python'` 分支收拢为 `renderToolsSdk(sdk, runtime.programFormat)`，与上游新语义一致；**首次改写时**把原始文件另存为 `code-mode.js.dsh-backup`（后续改写不覆盖这份备份，回滚拿到的是最早那版原始文件）；写入走临时文件 + rename | `patched` |
+| 文件已被修过 | 幂等跳过；同一进程内重复调用（修复行本身、以及宿主里可能的重复触发）复用首次结论，不会把 `patched` 覆盖成 `nothing-to-fix` | `nothing-to-fix` |
 | PTC 包本身解析不到（pnpm 隔离布局、Linux/Android 打包差异、无宿主依赖的独立进程） | 宿主进程内：按已知变化**照常改写**并置 `speculative: true`（改写结果对宿主版本不敏感，`renderToolsSdk` 在实测两版 `0.2.2-rc.3` / `0.2.3-alpha.2` 都有）；独立 CLI 进程：**不碰任何文件**（记 `probe-unavailable`） | `patched` / `probe-unavailable` |
 | 独立 CLI 进程（`status`）里探测可用、确实需要改写 | **不碰任何文件**：只报告该改什么（`wouldChange: true`），要真正动手请显式跑 `fix` | `cli-read-only` |
 | 包能 import 但 `renderToolsSdkPy` / `renderToolsSdk` 都没有 | **不碰任何文件**，因为改名已经无从下手 | `ptc-api-unknown` |
@@ -110,7 +121,7 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 要点：
 
 - **探测在运行时**：用 `await import('@deepseek-ai/dsh-tool-executor-ptc')` 读真实导出表，不按目录猜路径（PTC 位于 `app.asar` 内，文件系统里没有对应目录）。
-- **改写结果双向可用**：`renderToolsSdk` 在 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都导出（实测），所以改过的文件在两个版本上都能加载；前后切换 DSH 版本不需要回滚。**两个实测版本的 PTC 都缺 `renderToolsSdkPy`**，所以不存在「升级宿主就自动好了」：改写仍然必要。若将来某版又把旧名补回来，判定会自动空转（`host-still-provides-export`），不会重复改文件。
+- **改写结果双向可用**：`renderToolsSdk` 在 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 都导出（实测），所以改过的文件在两个版本上都能加载；前后切换 DSH 版本不需要回滚。当时两版 PTC 都缺 `renderToolsSdkPy`，所以那会儿改写是必要的；宿主把旧名补回来之后，判定会自动空转（`host-still-provides-export`，也就是现在这台宿主的情况），不会重复改文件。
 - **保守的边界是「结论可信度」而不是「探测成败」**：`ptc-api-unknown` 是确实读到了导出表、确认两个名字都没有，改名无从下手，所以留原样；而探测**失败**只说明“从这个包路径解析不到 PTC”，不代表宿主缺这个导出（pnpm 隔离布局下本包可能看不见 bridge 的依赖）。此时不改的后果是 bridge 整行加载失败、OpenCode 一个模型都没有，而改错的最坏后果只是让一个本来就能加载的文件多走一次 TS 分支——两者不对称，所以宿主进程内选择尽力改写，并把 `speculative` 记进面包屑便于排查。独立 CLI 进程仍保持只读，避免 `status` 顺手改客户文件。
 - **判定不全信文件也不全信探测**：改写前校验“确实变了且不再含有旧名字”，否则不写、只记 `rewrite-failed`；找不到 bridge 文件则记 `bridge-not-found`。
 - **审计面包屑**：`$DSH_HOME/.dsh-free-models-fix.json`，字段 `version / at / changed / reason / file / probe / speculative / backup / error`（`speculative` 只在探测不可用而照常改写时出现，`backup` 是首次备份的文件路径，`error` 是判定过程抛错时的错误信息），排障先看它。
@@ -118,21 +129,19 @@ import { PtcExecutor, Config, renderToolsSdk, renderToolsSdkPy } from '@deepseek
 
 新设备上没有任何额外步骤：装包 → 启动 → 该修的自动修好，不需要的自动空转。
 
-### 为什么还需要一个兼容入口（0.2.1 起）
+### 为什么现在不需要兼容入口了（0.5.0 起）
 
-patch 里各行的模块是**并发** import 的；而上面的探测本身必须 `await import()` 宿主 PTC 模块。于是「修复行插入在 bridge 前面」只是 patch 层里的书写顺序，**不构成求值顺序**——实测会输掉这个竞态：插件重装把 `code-mode.js` 复原成上游原样后，bridge 会在修复完成前被求值，整行依旧加载失败（表现与完全没修一样，但面包屑里明明写着 `patched`）。
+0.2.1 到 0.4.x 之间，`free-opencode` 这一行指向的是本包的兼容入口 `host/opencode-bridge-entry.js`：它在同一个模块图里顶层 `await` 修复、再动态 `import('dsh-opencode-bridge')`，用 ESM 求值顺序绕开「patch 里各行是并发 import、书写顺序不构成求值顺序」这个竞态。
 
-因此 0.2.1 起 `free-opencode` 这一行不再直接指向上游包，而指向本包的兼容入口 `host/opencode-bridge-entry.js`：
+改成源码内联（vendoring）之后，这个入口失去了存在意义：
 
-```js
-import { fixCodeMode } from './fix-code-mode.js';
-const fixed = await fixCodeMode();          // 顶层 await：先修
-const bridge = await import('dsh-opencode-bridge');   // 再导入
-export const { Config, name, inject } = bridge;       // 原样转发
-export function apply(ctx, config) { return bridge.apply(ctx, config); }
-```
+- 运行的就是 `host/vendor/dsh-opencode-bridge/` 里那份副本，文件在本包内、可写，改写不再存在「客户机文件被复原后抢先求值」的窗口。
+- Kilo 的两处兼容改写（`lib/index.js` 里那份等价 `assertUsableApiKey`，标记 `DSH_FREE_MODELS_LEGAL_API_KEY`；`lib/client.js` 的注册名改回裸包名）已经**烘进 vendored 副本本身**，运行时的 `host/fix-code-mode.js` 正常情况下对 Kilo 只报 `nothing-to-fix`，不再产生 `.dsh-backup`，也不改写客户机文件。
+- bridge 的 `renderToolsSdkPy` 在当前宿主上仍然存在，所以兼容层判定为 `host-still-provides-export`，完全不动手。
 
-同一模块图内，ESM 保证依赖求值先于导入者，所以顺序是确定的，与 patch 行顺序、并发调度无关。转发只涉及 patch 行真正使用的四个名字，行为与直接用上游包等价；上游修好 `code-mode.js` 之后，`fixCodeMode()` 返回 `nothing-to-fix`，本入口退化为纯转发（目前实测的 `0.2.2-rc.3` 与 `0.2.3-alpha.2` 两版都还没修，所以这一步现在不会发生）。导入失败时原始错误会被追加 `reason=` / `file=` 后缀，避免用户只看到一句 `does not provide an export named …` 而无法判断是兼容层判断失误还是上游又改了 API。
+因此 `free-opencode` 行现在直接指向 `./host/vendor/dsh-opencode-bridge/lib/index.js`；`free-opencode-fix` 行仍保留在最前面，但只做**诊断面包屑**：把每轮的判定结论（`reason` / `file` / `probe` / `speculative`）写进 `$DSH_HOME/.dsh-free-models-fix.json`，加载失败时错误信息里会附上 `reason=`，不用翻日志猜是兼容层判断错了还是上游又改了 API。
+
+`host/opencode-bridge-entry.js` 文件本身还在磁盘上、`package.json` 的 `exports` 里也还有它，但**已经不再被任何 patch 行引用**，是遗留物；保留只为兼容旧配置，不参与运行。
 
 ### Kilo 为什么不复用同一个包装入口（0.2.7）
 
@@ -234,7 +243,7 @@ Kilo 那一行的兼容需求与 bridge 一模一样（也是**静态** `import`
 
 ## 当 API 用：至多一次成功调用（仅限本包客户端）
 
-DSH 里的 agent 对话走各 provider 插件注册的适配器（GUI 里那组模型由五个依赖插件提供）；而 `host/free-api.js` 是**直接照上游协议复刻**的零依赖客户端，只服务 `dsh-free-models ask` / `serve`，且**只复刻 OpenCode 的匿名协议**（Kilo 只在宿主里可用）。这是**两条独立链路**，重试语义不同：本包客户端在显式 `-m` 时严格只发一次，`auto` 时只在 429 / 403 换候选（最多 3 个）；agent 链路的重试由宿主按 bridge 声明的 `providerRetryPolicy` 决定（`maxRetries: 2`，即 429 下单个任务最多 3 次上游请求），本包只在**额度类失败且尚未输出内容**时把请求改投下一条已配置的免费通道（`free-fallback`，见上一节；默认最多 2 个目标，全部失败则交回原错误）。逐条对照见下方「为什么是『至多一次成功调用』」表格。
+DSH 里的 agent 对话走各 provider 插件注册的适配器（GUI 里那组模型由五个 vendored provider 副本提供）；而 `host/free-api.js` 是**直接照上游协议复刻**的零依赖客户端，只服务 `dsh-free-models ask` / `serve`，且**只复刻 OpenCode 的匿名协议**（Kilo 只在宿主里可用）。这是**两条独立链路**，重试语义不同：本包客户端在显式 `-m` 时严格只发一次，`auto` 时只在 429 / 403 换候选（最多 3 个）；agent 链路的重试由宿主按 bridge 声明的 `providerRetryPolicy` 决定（`maxRetries: 2`，即 429 下单个任务最多 3 次上游请求），本包只在**额度类失败且尚未输出内容**时把请求改投下一条已配置的免费通道（`free-fallback`，见上一节；默认最多 2 个目标，全部失败则交回原错误）。逐条对照见下方「为什么是『至多一次成功调用』」表格。
 
 ### 命令行
 
@@ -338,7 +347,7 @@ dsh-free-models doctor --offline  # 跳过目录抓取（没网 / 不想发请�
 | `platform` | ok | `platform/arch`、是否安卓、`os.homedir()` | 只作记录 |
 | `dsh-home` | fail | `DSH_HOME` 下能不能**原子写**（真写一次临时文件再 rename） | 只读 / 磁盘满 / 权限问题 → 台账、面包屑、目录快照全写不了 |
 | `tmpdir` | warn | `os.tmpdir()` 可写（安卓上 `/tmp` 常常不存在） | 会话 id 等临时文件退化 |
-| `pkg:<spec>` ×5 | fail/warn | 五个 provider 包是否装上、版本、是否满足该包自己的 Node 底线 | 从 **profile 安装副本**里跑时缺包 = fail（正是 `link:` 安装陷阱）；从源码目录跑时缺包 = warn（依赖在 profile 里，正常） |
+| `pkg:<spec>` ×5 | fail/warn | 五个 provider 的源码副本在不在、版本、是否满足该包自己的 Node 底线。解析顺序是**先查 `host/vendor/<目录>/`**，找不到才回退到 profile 的 `node_modules/<pkg>/` | 从安装副本里跑时缺包 = fail；从源码目录跑时缺包 = warn（属正常） |
 | `node-sqlite` | warn | `node:sqlite` 能否 import | Qoder 行顶部静态 import 它，缺了那行加载失败 |
 | `bridge-code-mode` | ok/warn | `dsh-opencode-bridge/lib/code-mode.js` 是否已改写（数 `renderToolsSdkPy` 与 `renderToolsSdk(` 出现次数）、有没有 `.dsh-backup` | 「未改写」本身是正常状态（宿主启动时兼容层会处理）；长期如此就看面包屑 |
 | `breadcrumb` | ok/warn | `$DSH_HOME/.dsh-free-models-fix.json` 的 `reason` | `patched` / `nothing-to-fix` / `host-still-provides-export` / `cli-read-only` = ok；其它 = warn；文件不存在也 warn（宿主还没加载过兼容层） |
@@ -381,7 +390,7 @@ dsh-free-models doctor --offline  # 跳过目录抓取（没网 / 不想发请�
 
 - **国内版（`qoder.cn`）**：登录后点一次「签到」即到账，裸 bearer 直接发。
 - **国际版（`qoder.com`）**：上游按**设备风控身份**门控活动（桌面端的 umid / `Cosy-MachineToken`），缺它只回促销横幅、没有可领回合。**没装 Qoder 桌面端的新设备拿不到国际版签到**，国内版照常。
-- **要「两个区域都自动签到」**就换成 `@dmh2002/dsh-connect-qoder`：它的自动签到开关与 WorkBuddy 同构（`regions.<region>.pool.autoCheckin: true`，`autoCheckinRegions()` 返回 `["cn","global"]`），代价是**只认 PAT**（在 Qoder 控制台建令牌后粘贴），不再是「一次浏览器登录」。`cordis.patch.yml` 里已把这一行写成注释备选，**两行只能二选一**——同时插会重复注册同一个 provider。**⚠️ 该包不在本包 `dependencies` 里**，必须先自己安装（`dsh plugin --profile <profile> add @dmh2002/dsh-connect-qoder`），否则照抄注释行会直接报 `ERR_MODULE_NOT_FOUND`。配置里的 `pat` 是占位符 `<YOUR_PAT>`（换成控制台创建令牌后拿到的真实值）；**凭据只写进 profile 配置——不要写进本包文件、不要提交或打包**。
+- **要「两个区域都自动签到」**就换成 `@dmh2002/dsh-connect-qoder`：它的自动签到开关与 WorkBuddy 同构（`regions.<region>.pool.autoCheckin: true`，`autoCheckinRegions()` 返回 `["cn","global"]`），代价是**只认 PAT**（在 Qoder 控制台建令牌后粘贴），不再是「一次浏览器登录」。`cordis.patch.yml` 里已把这一行写成注释备选，**两行只能二选一**——同时插会重复注册同一个 provider。**⚠️ 该包既不在本包 `dependencies` 里，也没有对应的 `host/vendor/` 副本**，必须先自己安装（`dsh plugin --profile <profile> add @dmh2002/dsh-connect-qoder`），否则照抄注释行会直接报 `ERR_MODULE_NOT_FOUND`。配置里的 `pat` 是占位符 `<YOUR_PAT>`（换成控制台创建令牌后拿到的真实值）；**凭据只写进 profile 配置——不要写进本包文件、不要提交或打包**。
 
 1. 安装后打开 **设置 → 模型**，或在输入框的模型选择器里查找：
    - `OpenCode …` 开头的模型（免费档）；
@@ -417,7 +426,7 @@ dsh-free-models doctor --offline  # 跳过目录抓取（没网 / 不想发请�
 
 ### 先跑自检
 
-装完先跑 `dsh-free-models doctor`（或没有系统 node 时用 `dsh plugin --profile <profile> exec dsh-free-models doctor`，让 CLI 在 DSH 自带运行时里执行）：它会把 Node 底线、五个 provider 包是否装上、`node:sqlite`、兼容改写现状、面包屑、目录、台账、回环监听一次列清，`[FAIL]` 项就是必须修的东西。后面这些实测只是「通路真的能打穿上游」，不是替代。
+装完先跑 `dsh-free-models doctor`（或没有系统 node 时用 `dsh plugin --profile <profile> exec dsh-free-models doctor`，让 CLI 在 DSH 自带运行时里执行）：它会把 Node 底线、五个 provider 源码副本是否就位、`node:sqlite`、兼容改写现状、面包屑、目录、台账、回环监听一次列清，`[FAIL]` 项就是必须修的东西。后面这些实测只是「通路真的能打穿上游」，不是替代。
 
 ### 端到端一次匿名调用
 
@@ -487,14 +496,20 @@ dsh plugin --profile <profile> exec dsh-connect-workbuddy doctor   # 凭据路�
 
 ### 结论
 
-审计覆盖 12 项，结果是 **0 条无条件阻断**、**2 条条件性阻断**（B-1 / B-2）、其余是「能跑但降级」（D-1 … D-12）。本包自有代码（`host/fix-code-mode.js`、`host/opencode-bridge-entry.js`、`host/free-api.js`、`host/free-fallback.js`）只依赖 `node:` 内置模块，无原生模块、无安装脚本、无 `powershell` / `reg` 依赖。
+审计覆盖 12 项，结果是 **0 条无条件阻断**、**2 条条件性阻断**（B-1 / B-2）、其余是「能跑但降级」（D-1 … D-12）。
+
+这里要把「零依赖」说清楚，0.5.0 之后它只对**本包自有的那四个文件**成立：
+
+- 本包自有代码（`host/fix-code-mode.js`、`host/free-api.js`、`host/free-fallback.js`、`host/opencode-bridge-entry.js`）只依赖 `node:` 内置模块，无原生模块、无安装脚本、无 `powershell` / `reg` 依赖。
+- `host/vendor/` 里的第三方源码**有自己的依赖**，不能算进「零依赖」：`dsh-opencode-bridge` 自带 `node_modules/`（`zod`、`socks`、`undici`，以及 `socks` 的 `ip-address` / `smart-buffer`）并随包分发；其余几家依赖的 `@earendil-works/pi-ai`、`react`、`react-dom`、`@deepseek-ai/*` 由宿主提供；`@yeeeck/dsh-connect-qoder` 还依赖运行时的 `node:sqlite`。
+- `host/opencode-bridge-entry.js` 现已不再被任何 patch 行引用（保留仅为兼容旧配置），所以它也不参与运行时。
 
 ### 两条条件性阻断
 
 | 编号 | 条件 | 表现 | 规避 |
 | --- | --- | --- | --- |
 | **B-1** | 运行时缺 `node:sqlite`（Node < 22.5，或构建时关掉 SQLite） | `@yeeeck/dsh-connect-qoder` 的 `lib/index.js` 顶层静态 `import … from "node:sqlite"` 失败 → **整行不加载**，Qoder 一个模型都不出现，且不一定有显眼报错 | 换带 SQLite 的 Node（Termux 官方包默认启用）；`doctor` 的 `node-sqlite`、`pkg:@yeeeck/dsh-connect-qoder` 两项会直接指出来 |
-| **B-2** | 安装目录只读（打进 `.asar` / 只读分区 / 只读的 `node_modules`） | 兼容层无法就地改写 `dsh-opencode-bridge/lib/code-mode.js`，面包屑多半落在 `rewrite-failed`；从 CLI 侧看则是 `cli-read-only`（探测到该改、按只读约定没动手） | 把包装到可写的 profile 目录后重启 DSH；这种情况下 **OpenCode 那行可能没有模型**，其余通道与额度兜底不受影响 |
+| **B-2** | 安装目录只读（打进 `.asar` / 只读分区 / 只读的 `node_modules`，或 `host/vendor/` 只读） | 兼容层无法就地改写 `host/vendor/dsh-opencode-bridge/lib/code-mode.js`，面包屑多半落在 `rewrite-failed`；从 CLI 侧看则是 `cli-read-only`（探测到该改、按只读约定没动手）。注意当前宿主仍导出 `renderToolsSdkPy`，正常情况下判定是 `host-still-provides-export`、完全不写文件，这条阻断要等宿主真的移除该导出才可能触发 | 把包装到可写的目录后重启 DSH；这种情况下 **OpenCode 那行可能没有模型**，其余通道与额度兜底不受影响 |
 
 ### 逐项降级
 
@@ -517,7 +532,7 @@ dsh plugin --profile <profile> exec dsh-connect-workbuddy doctor   # 凭据路�
 - **别把 `DSH_HOME` 指到外部存储**（`/sdcard` 之类）：那是 FUSE，**权限位被忽略**（`chmod 0600` 等于没做），凭据与台账的实际保护会退化。放应用私有目录。
 - **`DSH_HOME` 显式设、且别设成空串**：即上面的 D-12，设成真实路径最稳。
 - **`os.tmpdir()` 不一定存在**：`doctor` 的 `tmpdir` 项会真写一次探测（warn 级）。
-- **安装目录只读时**（即 B-2）：兼容层没法就地改写，`doctor` 的 `bridge-code-mode` 会显示「未改写」并提示看面包屑；OpenCode 那行可能没模型，其余通道与兜底不受影响。
+- **安装目录只读时**（即 B-2）：兼容层没法就地改写 `host/vendor/` 下的副本，`doctor` 的 `bridge-code-mode` 会显示「未改写」并提示看面包屑；OpenCode 那行可能没模型，其余通道与兜底不受影响。
 
 ### 没有系统 node 也能自检
 
@@ -1048,7 +1063,7 @@ namespaces = described.namespaces                     // 信封上没有这个�
 
 ## 依赖与许可
 
-五个 provider 插件均为 MIT：
+五个 provider 的源码以内联副本（`host/vendor/<目录>/`）随本包分发，版本与许可如下（均为 MIT）：
 
 - [`dsh-llm-kilo-gateway`](https://github.com/aqiu817/dsh-llm-kilo-gateway) 1.0.0（Kilo 免费通道）
 - [`dsh-opencode-bridge`](https://github.com/Vikrant-Aleph/dsh-opencode-bridge) 1.2.2

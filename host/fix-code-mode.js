@@ -104,12 +104,43 @@ const STATE_FILE = '.dsh-free-models-fix.json';
 const selfDir = dirname(fileURLToPath(import.meta.url));
 
 /**
- * 从本模块所在位置逐级向上找某个包内的文件：既覆盖 pnpm 的扁平布局
- * （<root>/node_modules/<pkg>/...），也覆盖嵌套安装（<root>/<pkg>/...）与
- * 硬链接/隔离布局。找不到就返回 null，绝不猜路径。
+ * 包名 → vendored 目录名。两个名字并不总相等：Qoder 的包名带 scope
+ * （@yeeeck/dsh-connect-qoder）而目录名是裸名，其余四个目前同名。
+ * 这里把两种写法都映射过去，调用方不必关心自己拿到的是哪种。
+ */
+const VENDOR_DIRS = {
+  'dsh-opencode-bridge': 'dsh-opencode-bridge',
+  'dsh-connect-workbuddy': 'dsh-connect-workbuddy',
+  'dsh-connect-qoder': 'dsh-connect-qoder',
+  '@yeeeck/dsh-connect-qoder': 'dsh-connect-qoder',
+  'dsh-cursor-subscription': 'dsh-cursor-subscription',
+  'dsh-llm-kilo-gateway': 'dsh-llm-kilo-gateway',
+};
+
+/**
+ * 找某个包内的文件。**先查本插件自带的 vendored 副本**（host/vendor/<dir>/），
+ * 再回落到从本模块所在位置逐级向上找：
+ *  - 优先 vendor 的原因：actual 被 cordis.patch.yml 加载的就是 vendored 那一份
+ *    （name 写成 ./host/vendor/<pkg>/lib/index.js），profile 的
+ *    node_modules/<pkg>/ 是历史遗留的独立安装、重启后不会再被加载。若这里去改它，
+ *    等于改了一个和运行时无关的文件，日志里报"已修复"但实际加载的代码没变。
+ *  - 回退保留：没有 vendor 目录的旧安装（以及从源码目录跑的场景）仍然要能用。
+ * 逐级向上那段既覆盖 pnpm 的扁平布局（<root>/node_modules/<pkg>/...），也覆盖嵌套
+ * 安装（<root>/<pkg>/...）与硬链接/隔离布局。找不到就返回 null，绝不猜路径。
  */
 function locatePackageFile(pkg, rel) {
   const candidates = [];
+  const vendorDir = VENDOR_DIRS[pkg];
+  if (vendorDir) {
+    // selfDir 就是 host/，vendored 副本在它下面的 vendor/ 里。
+    for (const vendored of [
+      join(selfDir, 'vendor', vendorDir, rel),
+      // 稳健兜底：host/ 被软链或层级有偏移时，从上一级再按 ../host/vendor 找一次。
+      join(selfDir, '..', 'host', 'vendor', vendorDir, rel),
+    ]) {
+      if (!candidates.includes(vendored)) candidates.push(vendored);
+    }
+  }
   let dir = selfDir;
   for (let depth = 0; depth < 10; depth += 1) {
     candidates.push(join(dir, pkg, rel));
